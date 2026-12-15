@@ -29,3 +29,23 @@ html{scroll-padding-top:90px}
 @media(min-width:1240px){.site-header{padding-left:0;padding-right:0}}
 @media(max-width:900px){.site-header>.desktop-nav{gap:18px}.site-header>.desktop-nav a{font-size:11px}}
 @media(max-width:680px){.site-header{height:66px;padding-left:15px;padding-right:15px;display:flex;justify-content:space-between;gap:10px}.site-header>.desktop-nav{display:none}.site-header>.brand{margin-right:auto}.site-header>.header-actions{margin-left:auto}.mobile-menu{display:block;order:3}.mobile-menu summary{color:#d3e4dc}.header-actions{gap:10px}.login-link{font-size:10px}.button-small{padding:0 9px;font-size:9px}.mobile-menu summary{font-size:9px}}
+.site-footer{width:100%;max-width:none;margin:0;padding:22px max(24px,calc((100vw - 1160px)/2)) 18px;background:#173e33;color:#d3e4dc}
+.site-footer .footer-brand{color:#fff}
+.site-footer>span,.site-footer>small{color:#bfd1c8}
+.site-footer>small{border-color:#ffffff26}
+.site-footer>div a{color:#d3e4dc}
+.site-footer a:hover,.site-footer>div a:hover{color:#fff}
+.footer-powered{display:inline-block;margin-left:5px}
+.footer-powered a{color:#9cdbb9;text-decoration:underline;text-underline-offset:2px}
+.footer-powered a:hover{color:#fff}
+@media(max-width:680px){.site-footer{padding:20px 19px}.footer-powered{display:block;margin:5px 0 0}}
+.site-footer{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:20px}
+.site-footer>small{grid-column:auto;grid-row:auto;margin:0;padding:0;border:0;color:#bfd1c8;font-size:9px}
+.site-footer>.footer-powered{display:block;margin:0;color:#bfd1c8;text-align:right;font-size:9px}
+.site-footer .footer-powered a{color:#9cdbb9}
+@media(max-width:560px){.site-footer{grid-template-columns:1fr;gap:9px;padding:16px 19px}.site-footer>.footer-powered{text-align:left}}
+.feature-card h3{margin-top:0}
+.preview-card>.tag-mpesa{position:static;inset:auto;width:100%;min-width:0;margin:0 0 14px;padding:9px 10px;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:8px;border-color:#e8efeb;box-shadow:none}
+.preview-card>.tag-mpesa>span:nth-child(2){min-width:0}
+.preview-card>.tag-mpesa b{max-width:100%;white-space:normal;text-align:right}
+@media(max-width:380px){.preview-card>.tag-mpesa{grid-template-columns:24px minmax(0,1fr);gap:6px}.preview-card>.tag-mpesa>b{grid-column:2;text-align:left}}
