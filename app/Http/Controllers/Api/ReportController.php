@@ -33,9 +33,9 @@ class ReportController extends Controller
             default => $start->endOfDay(),
         };
         $end = $periodEnd->greaterThan($now) ? $now : $periodEnd;
-        $transactions = $business->financialTransactions()->whereBetween('occurred_at', [$start, $end]);
-        $sales = $business->sales()->whereBetween('sold_at', [$start, $end]);
-        $expenses = $business->expenses()->whereBetween('incurred_at', [$start, $end]);
+        $transactions = $business->financialTransactions()->whereDoesntHave('correction')->whereBetween('occurred_at', [$start, $end]);
+        $sales = $business->sales()->whereDoesntHave('correction')->whereBetween('sold_at', [$start, $end]);
+        $expenses = $business->expenses()->whereDoesntHave('correction')->whereBetween('incurred_at', [$start, $end]);
 
         $paymentSummary = (clone $transactions)->where('status', '<>', 'duplicate')
             ->selectRaw('COUNT(*) as item_count, COALESCE(SUM(amount), 0) as item_total')

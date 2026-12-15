@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 class FinancialTransaction extends Model
 {
@@ -37,5 +38,10 @@ class FinancialTransaction extends Model
     public function auditLogs(): HasMany
     {
         return $this->hasMany(AuditLog::class, 'subject_id')->where('subject_type', self::class);
+    }
+
+    public function correction(): MorphOne
+    {
+        return $this->morphOne(FinancialCorrection::class, 'subject');
     }
 }

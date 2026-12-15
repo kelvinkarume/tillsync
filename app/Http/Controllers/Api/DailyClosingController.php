@@ -84,12 +84,12 @@ class DailyClosingController extends Controller
     {
         $start = CarbonImmutable::parse($date, $business->timezone)->startOfDay();
         $end = $start->endOfDay();
-        $sales = $business->sales()->whereBetween('sold_at', [$start, $end])
+        $sales = $business->sales()->whereDoesntHave('correction')->whereBetween('sold_at', [$start, $end])
             ->selectRaw('COUNT(*) as row_count, COALESCE(SUM(amount), 0) as row_total')->first();
-        $payments = $business->financialTransactions()->whereBetween('occurred_at', [$start, $end])->where('status', '<>', 'duplicate')
+        $payments = $business->financialTransactions()->whereDoesntHave('correction')->whereBetween('occurred_at', [$start, $end])->where('status', '<>', 'duplicate')
             ->selectRaw('COUNT(*) as row_count, COALESCE(SUM(amount), 0) as row_total')
             ->selectRaw("SUM(CASE WHEN status IN ('unmatched', 'review') THEN 1 ELSE 0 END) as unmatched_count")->first();
-        $expenses = $business->expenses()->whereBetween('incurred_at', [$start, $end])
+        $expenses = $business->expenses()->whereDoesntHave('correction')->whereBetween('incurred_at', [$start, $end])
             ->selectRaw('COUNT(*) as row_count, COALESCE(SUM(amount), 0) as row_total')->first();
 
         return [

@@ -68,4 +68,23 @@ class BusinessRegistrationTest extends TestCase
         $response->assertOk()->assertJson(['business_id' => $ownBusiness->id]);
         $this->assertSame($ownBusiness->id, session('active_business_id'));
     }
+
+    public function test_a_user_can_switch_only_to_a_business_where_they_are_a_member(): void
+    {
+        $user = User::factory()->create();
+        $first = Business::create(['name' => 'First Shop', 'slug' => 'first-shop']);
+        $second = Business::create(['name' => 'Second Shop', 'slug' => 'second-shop']);
+        $foreign = Business::create(['name' => 'Foreign Shop', 'slug' => 'foreign-shop']);
+        $first->users()->attach($user, ['role' => 'owner']);
+        $second->users()->attach($user, ['role' => 'cashier']);
+
+        $this->actingAs($user)->withSession(['active_business_id' => $first->id])
+            ->post('/business/active', ['business_id' => $second->id])
+            ->assertRedirect(route('dashboard'));
+        $this->assertSame($second->id, session('active_business_id'));
+        $this->get(route('dashboard'))->assertOk()->assertSee('data-business-name="Second Shop"', false);
+
+        $this->post('/business/active', ['business_id' => $foreign->id])->assertNotFound();
+        $this->assertSame($second->id, session('active_business_id'));
+    }
 }

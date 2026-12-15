@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Business;
+use App\Models\AuditLog;
 use App\Models\DailyClosing;
 use App\Models\Expense;
 use App\Models\FinancialTransaction;
@@ -489,6 +490,55 @@ class FinancialApiTest extends TestCase
         Sanctum::actingAs($owner);
         $this->deleteJson("/api/businesses/{$business->id}/team-members/{$owner->id}")->assertConflict();
         $this->deleteJson("/api/businesses/{$business->id}/team-members/{$staff->id}")->assertOk();
+    }
+
+    public function test_activity_log_is_filterable_and_scoped_to_the_active_business(): void
+    {
+        [$user, $business] = $this->createTenant();
+        [, $otherBusiness] = $this->createTenant();
+        Sanctum::actingAs($user);
+        foreach ([[$business, 'expense.recorded', 'Office supplies'], [$business, 'daily_closing.recorded', 'Day closed'], [$otherBusiness, 'expense.recorded', 'Foreign entry']] as [$tenant, $event, $reason]) {
+            AuditLog::create([
+                'business_id' => $tenant->id,
+                'actor_id' => $user->id,
+                'event' => $event,
+                'subject_type' => Business::class,
+                'subject_id' => $tenant->id,
+                'after_state' => ['reason' => $reason],
+                'reason' => $reason,
+            ]);
+        }
+
+        $this->getJson("/api/businesses/{$business->id}/activity-log?event=expense.recorded")
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.reason', 'Office supplies')
+            ->assertJsonPath('data.0.actor_name', $user->name);
+        $this->getJson("/api/businesses/{$business->id}/activity-log?event=invalid.event")->assertUnprocessable();
+        $this->getJson("/api/businesses/{$otherBusiness->id}/activity-log")->assertNotFound();
+    }
+
+    public function test_unmatched_payment_creates_a_tenant_scoped_notification_that_can_be_marked_read(): void
+    {
+        [$user, $business] = $this->createTenant();
+        [, $otherBusiness] = $this->createTenant();
+        $otherBusiness->users()->attach($user, ['role' => 'cashier']);
+        Sanctum::actingAs($user);
+        $response = $this->postJson("/api/businesses/{$business->id}/transactions", [
+            'transaction_code' => 'QBKNEEDSREVIEW',
+            'amount' => 870,
+            'occurred_at' => now()->subMinute()->toISOString(),
+        ]);
+        $response->assertCreated()->assertJsonPath('data.status', 'unmatched');
+
+        $notifications = $this->getJson("/api/businesses/{$business->id}/notifications");
+        $notifications->assertOk()
+            ->assertJsonPath('meta.unread_count', 1)
+            ->assertJsonPath('data.0.event', 'payment.unmatched');
+        $notificationId = $notifications->json('data.0.id');
+        $this->getJson("/api/businesses/{$otherBusiness->id}/notifications")->assertOk()->assertJsonPath('meta.unread_count', 0);
+        $this->postJson("/api/businesses/{$business->id}/notifications/{$notificationId}/read")->assertOk();
+        $this->getJson("/api/businesses/{$business->id}/notifications")->assertJsonPath('meta.unread_count', 0);
     }
 
     /** @return array{User, Business} */

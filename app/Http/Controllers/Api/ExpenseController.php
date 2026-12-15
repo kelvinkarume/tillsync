@@ -30,8 +30,8 @@ class ExpenseController extends Controller
         };
 
         $query = $business->expenses()->whereBetween('incurred_at', [$start, $period === 'today' ? $now->endOfDay() : $now]);
-        $summary = (clone $query)->selectRaw('COUNT(*) as expense_count')->selectRaw('COALESCE(SUM(amount), 0) as expense_total')->first();
-        $expenses = (clone $query)->with('paymentChannel:id,name,type')->latest('incurred_at')->limit(25)->get();
+        $summary = (clone $query)->whereDoesntHave('correction')->selectRaw('COUNT(*) as expense_count')->selectRaw('COALESCE(SUM(amount), 0) as expense_total')->first();
+        $expenses = (clone $query)->with(['paymentChannel:id,name,type', 'correction'])->latest('incurred_at')->limit(25)->get();
 
         return response()->json([
             'data' => [

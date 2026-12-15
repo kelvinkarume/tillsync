@@ -7,6 +7,7 @@ use App\Models\FinancialTransaction;
 use App\Models\PaymentChannel;
 use App\Services\DarajaCallbackUrl;
 use App\Services\ReconciliationService;
+use App\Services\BusinessAttentionNotifier;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -24,6 +25,7 @@ class DarajaCallbackController extends Controller
         string $kind,
         DarajaCallbackUrl $callbackUrls,
         ReconciliationService $reconciliation,
+        BusinessAttentionNotifier $notifier,
     ): JsonResponse {
         $paymentChannel = PaymentChannel::with('business')->find($channel);
 
@@ -164,6 +166,10 @@ class DarajaCallbackController extends Controller
 
         if ($outcome['created']) {
             $reconciliation->reconcile($paymentChannel->business);
+            $outcome['transaction']->refresh();
+            if ($outcome['transaction']->status === 'unmatched') {
+                $notifier->unmatchedPayment($paymentChannel->business, $outcome['transaction']);
+            }
         }
 
         return response()->json(['ResultCode' => 0, 'ResultDesc' => 'Accepted']);

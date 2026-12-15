@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 class Sale extends Model
 {
@@ -28,5 +29,10 @@ class Sale extends Model
     public function financialTransactions(): HasMany
     {
         return $this->hasMany(FinancialTransaction::class);
+    }
+
+    public function correction(): MorphOne
+    {
+        return $this->morphOne(FinancialCorrection::class, 'subject');
     }
 }

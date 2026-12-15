@@ -29,6 +29,7 @@ Feature coverage for registration, validation, and tenant context is in `tests/F
 The authenticated API currently supports:
 
 - `GET /api/businesses` to list the signed-in user's workspaces.
+- `POST /business/active` to switch the web session to a business the signed-in user belongs to.
 - `GET /api/businesses/{business}/dashboard?period=today|week|month` for tenant-scoped dashboard totals and activity.
 - `GET|POST /api/businesses/{business}/payment-channels` to list and add Till, Paybill, bank, and cash channels.
 - `PATCH /api/businesses/{business}/payment-channels/{channel}` to rename, enable, or disable a channel.
@@ -42,6 +43,8 @@ The authenticated API currently supports:
 - `GET|POST /api/businesses/{business}/daily-closing?date=YYYY-MM-DD` to preview and save a unique immutable daily snapshot.
 - `GET /api/businesses/{business}/reports?period=daily|weekly|monthly&date=YYYY-MM-DD` for tenant-scoped financial summaries and trends.
 - `GET|POST /api/businesses/{business}/team-members` and `PATCH|DELETE /api/businesses/{business}/team-members/{user}` for role-based staff management. Adding a member currently requires an existing TillSync account.
+- `GET /api/businesses/{business}/activity-log` for a tenant-scoped, filterable audit history.
+- `GET /api/businesses/{business}/notifications`, `POST /notifications/{notification}/read`, and `POST /notifications/read-all` for tenant-scoped in-app reconciliation alerts.
 
 Requests use Sanctum authentication. Business membership is checked for every business-scoped route. New sales and payment records trigger matching when there is one exact-amount sale within 24 hours of the payment; multiple possible sales go to `review`. Send an `Idempotency-Key` header when retrying payment creation. Reuse of a key with changed request data returns `409 Conflict`. Automated API and matching coverage is in `tests/Feature/FinancialApiTest.php`.
 

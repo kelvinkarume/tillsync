@@ -1,14 +1,17 @@
 <?php
 
 use App\Http\Controllers\Api\BusinessController;
+use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DailyClosingController;
 use App\Http\Controllers\Api\DarajaCallbackController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\FinancialTransactionController;
+use App\Http\Controllers\Api\FinancialCorrectionController;
 use App\Http\Controllers\Api\PaymentChannelController;
 use App\Http\Controllers\Api\ReconciliationController;
 use App\Http\Controllers\Api\ReportController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\SaleController;
 use App\Http\Controllers\Api\TeamMemberController;
 use Illuminate\Support\Facades\Route;
@@ -33,15 +36,22 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/payment-channels/{channel}/daraja-callback-urls', [PaymentChannelController::class, 'darajaCallbackUrls']);
             Route::get('/sales', [SaleController::class, 'index']);
             Route::post('/sales', [SaleController::class, 'store']);
+            Route::post('/sales/{sale}/void', [FinancialCorrectionController::class, 'sale'])->middleware('business.role:owner,manager,accountant');
             Route::get('/transactions', [FinancialTransactionController::class, 'index']);
             Route::post('/transactions', [FinancialTransactionController::class, 'store']);
+            Route::post('/transactions/{transaction}/void', [FinancialCorrectionController::class, 'transaction'])->middleware('business.role:owner,manager,accountant');
             Route::post('/reconciliation/run', [ReconciliationController::class, 'run'])->middleware('business.role:owner,manager,accountant');
             Route::get('/reconciliation', [ReconciliationController::class, 'index']);
             Route::get('/expenses', [ExpenseController::class, 'index']);
             Route::post('/expenses', [ExpenseController::class, 'store']);
+            Route::post('/expenses/{expense}/void', [FinancialCorrectionController::class, 'expense'])->middleware('business.role:owner,manager,accountant');
             Route::get('/daily-closing', [DailyClosingController::class, 'show']);
             Route::post('/daily-closing', [DailyClosingController::class, 'store'])->middleware('business.role:owner,manager,accountant');
             Route::get('/reports', [ReportController::class, 'show']);
+            Route::get('/activity-log', [AuditLogController::class, 'index']);
+            Route::get('/notifications', [NotificationController::class, 'index']);
+            Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
+            Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
             Route::get('/team-members', [TeamMemberController::class, 'index']);
             Route::post('/team-members', [TeamMemberController::class, 'store'])->middleware('business.role:owner,manager');
             Route::patch('/team-members/{user}', [TeamMemberController::class, 'update'])->middleware('business.role:owner,manager');

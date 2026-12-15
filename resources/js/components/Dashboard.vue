@@ -8,6 +8,8 @@ import ExpensesPage from './ExpensesPage.vue';
 import DailyClosingPage from './DailyClosingPage.vue';
 import ReportsPage from './ReportsPage.vue';
 import TeamMembersPage from './TeamMembersPage.vue';
+import ActivityLogPage from './ActivityLogPage.vue';
+import NotificationsPage from './NotificationsPage.vue';
 
 const props = defineProps({
     businessId: { type: [Number, String], required: true },
@@ -30,6 +32,9 @@ const channelSuccess = ref('');
 const channelForm = ref({ name: '', type: 'mpesa_till', account_reference: '' });
 const callbackUrls = ref({});
 const selectedCallbackChannel = ref(null);
+const notificationCount = ref(0);
+const businesses = ref([]);
+const businessSwitcherOpen = ref(false);
 const todayLabel = new Intl.DateTimeFormat('en-KE', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
 }).format(new Date()).toUpperCase();
@@ -57,6 +62,24 @@ const money = value => new Intl.NumberFormat('en-KE', {
 }).format(Number(value || 0));
 
 const percent = value => `${Number(value || 0).toFixed(1)}%`;
+
+async function loadNotificationCount() {
+    try {
+        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/notifications`);
+        notificationCount.value = response.data.meta.unread_count;
+    } catch {
+        notificationCount.value = 0;
+    }
+}
+
+async function loadBusinesses() {
+    try {
+        const response = await axios.get('/api/businesses');
+        businesses.value = response.data.data;
+    } catch {
+        businesses.value = [];
+    }
+}
 
 const initials = name => String(name || 'Customer')
     .split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
@@ -129,6 +152,7 @@ async function loadDashboard() {
 
 async function navigate(label) {
     active.value = label;
+    loadNotificationCount();
 
     if (label === 'Payment channels') {
         await loadPaymentChannels();
@@ -220,6 +244,8 @@ async function copyCallbackUrl(value) {
 }
 
 onMounted(loadDashboard);
+onMounted(loadNotificationCount);
+onMounted(loadBusinesses);
 watch(period, loadDashboard);
 </script>
 
@@ -228,7 +254,17 @@ watch(period, loadDashboard);
         <aside class="sidebar">
             <a class="brand" href="#"><span class="brand-mark">t</span><span>TillSync<span class="brand-dot">.</span><small>FINANCIAL CLARITY</small></span></a>
             <div class="workspace-label">WORKSPACE</div>
-            <button class="business-switch"><span class="business-icon">{{ businessName.slice(0, 1).toUpperCase() }}</span><span class="business-name">{{ businessName }}<small>Business account</small></span><span class="chevron">v</span></button>
+            <div class="business-switch-wrap">
+                <button class="business-switch" type="button" aria-haspopup="listbox" :aria-expanded="businessSwitcherOpen" @click="businessSwitcherOpen = !businessSwitcherOpen"><span class="business-icon">{{ businessName.slice(0, 1).toUpperCase() }}</span><span class="business-name">{{ businessName }}<small>Business account</small></span><span class="chevron">v</span></button>
+                <div v-if="businessSwitcherOpen" class="business-menu" role="listbox" aria-label="Switch business">
+                    <div class="business-menu-label">YOUR BUSINESSES</div>
+                    <form v-for="business in businesses" :key="business.id" method="post" action="/business/active">
+                        <input type="hidden" name="_token" :value="csrfToken"><input type="hidden" name="business_id" :value="business.id">
+                        <button type="submit" role="option" :aria-selected="String(business.id) === String(businessId)" :class="['business-menu-item', { current: String(business.id) === String(businessId) }]" :aria-current="String(business.id) === String(businessId) ? 'true' : undefined"><span class="business-menu-icon">{{ business.name.slice(0, 1).toUpperCase() }}</span><span>{{ business.name }}<small>{{ business.role }}</small></span><strong v-if="String(business.id) === String(businessId)">✓</strong></button>
+                    </form>
+                    <div v-if="!businesses.length" class="business-menu-empty">No other businesses are available.</div>
+                </div>
+            </div>
             <div class="nav-label">MENU</div>
             <nav>
                 <button v-for="item in nav" :key="item.label" :class="['nav-item', { selected: active === item.label }]" @click="navigate(item.label)">
@@ -241,6 +277,8 @@ watch(period, loadDashboard);
             <nav>
                 <button class="nav-item" :class="{ selected: active === 'Payment channels' }" @click="navigate('Payment channels')"><span class="nav-icon">P</span>Payment channels</button>
                 <button class="nav-item" :class="{ selected: active === 'Team members' }" @click="navigate('Team members')"><span class="nav-icon">T</span>Team members</button>
+                <button class="nav-item" :class="{ selected: active === 'Activity log' }" @click="navigate('Activity log')"><span class="nav-icon">A</span>Activity log</button>
+                <button class="nav-item" :class="{ selected: active === 'Notifications' }" @click="navigate('Notifications')"><span class="nav-icon">N</span>Notifications<span v-if="notificationCount" class="nav-count">{{ notificationCount }}</span></button>
                 <button class="nav-item"><span class="nav-icon">*</span>Settings</button>
             </nav>
             <div class="sidebar-bottom">
@@ -333,6 +371,16 @@ watch(period, loadDashboard);
                     v-else-if="active === 'Team members'"
                     :business-id="businessId"
                     :user-role="userRole"
+                />
+                <ActivityLogPage
+                    v-else-if="active === 'Activity log'"
+                    :business-id="businessId"
+                />
+                <NotificationsPage
+                    v-else-if="active === 'Notifications'"
+                    :business-id="businessId"
+                    @unread-count="notificationCount = $event"
+                    @open-reconciliation="navigate('Reconciliation')"
                 />
                 <template v-else>
                 <section class="welcome-row">

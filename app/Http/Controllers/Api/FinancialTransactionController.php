@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Services\ReconciliationService;
+use App\Services\BusinessAttentionNotifier;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,11 +19,11 @@ class FinancialTransactionController extends Controller
         $business = $request->attributes->get('currentBusiness');
 
         return response()->json($business->financialTransactions()
-            ->with(['paymentChannel:id,name,type', 'sale:id,reference'])
+            ->with(['paymentChannel:id,name,type', 'sale:id,reference', 'correction'])
             ->latest('occurred_at')->paginate(25));
     }
 
-    public function store(Request $request, ReconciliationService $reconciliation): JsonResponse
+    public function store(Request $request, ReconciliationService $reconciliation, BusinessAttentionNotifier $notifier): JsonResponse
     {
         /** @var Business $business */
         $business = $request->attributes->get('currentBusiness');
@@ -85,6 +86,9 @@ class FinancialTransactionController extends Controller
         if ($outcome['created']) {
             $reconciliation->reconcile($business);
             $outcome['transaction']->refresh();
+            if ($outcome['transaction']->status === 'unmatched') {
+                $notifier->unmatchedPayment($business, $outcome['transaction']);
+            }
         }
 
         return response()->json(['data' => $outcome['transaction']], $outcome['created'] ? 201 : 200);

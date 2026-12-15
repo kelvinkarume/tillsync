@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 use LogicException;
 
 class Expense extends Model
@@ -37,5 +38,10 @@ class Expense extends Model
     public function paymentChannel(): BelongsTo
     {
         return $this->belongsTo(PaymentChannel::class);
+    }
+
+    public function correction(): MorphOne
+    {
+        return $this->morphOne(FinancialCorrection::class, 'subject');
     }
 }

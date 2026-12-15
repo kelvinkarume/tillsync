@@ -29,7 +29,7 @@ class DashboardController extends Controller
         $end = $period === 'today' ? $now->endOfDay() : $now;
 
         /** @var HasMany $query */
-        $query = $business->financialTransactions()->whereBetween('occurred_at', [$start, $end]);
+        $query = $business->financialTransactions()->whereDoesntHave('correction')->whereBetween('occurred_at', [$start, $end]);
 
         $summary = (clone $query)->leftJoin('payment_channels as channels', 'channels.id', '=', 'financial_transactions.payment_channel_id')
             ->selectRaw('COUNT(*) as transaction_count')
@@ -91,7 +91,7 @@ class DashboardController extends Controller
             });
 
         $recentTransactions = $business->financialTransactions()
-            ->with('paymentChannel:id,name,type')
+            ->with(['paymentChannel:id,name,type', 'correction'])
             ->whereBetween('occurred_at', [$start, $end])
             ->latest('occurred_at')
             ->limit(5)
@@ -106,6 +106,7 @@ class DashboardController extends Controller
                 'amount' => (int) $transaction->amount,
                 'currency' => $transaction->currency,
                 'status' => $transaction->status,
+                'is_voided' => $transaction->correction !== null,
                 'occurred_at' => $transaction->occurred_at->timezone($timezone)->toIso8601String(),
             ]);
 

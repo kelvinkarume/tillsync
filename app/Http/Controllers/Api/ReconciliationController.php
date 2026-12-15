@@ -24,6 +24,7 @@ class ReconciliationController extends Controller
 
         $transactions = $business->financialTransactions()
             ->whereIn('status', ['unmatched', 'review'])
+            ->whereDoesntHave('correction')
             ->with('paymentChannel:id,name,type')
             ->latest('occurred_at')
             ->limit(50)
@@ -31,11 +32,12 @@ class ReconciliationController extends Controller
             ->map(function (FinancialTransaction $transaction) use ($business) {
                 $candidates = $business->sales()
                     ->where('amount', $transaction->amount)
+                    ->whereDoesntHave('correction')
                     ->whereBetween('sold_at', [
                         $transaction->occurred_at->subDays(30),
                         $transaction->occurred_at->addDays(30),
                     ])
-                    ->whereDoesntHave('financialTransactions')
+                    ->whereDoesntHave('financialTransactions', fn ($query) => $query->whereDoesntHave('correction'))
                     ->latest('sold_at')
                     ->limit(10)
                     ->get(['id', 'reference', 'customer_name', 'amount', 'sold_at']);
@@ -84,17 +86,21 @@ class ReconciliationController extends Controller
         $result = DB::transaction(function () use ($request, $currentBusiness, $transaction, $validated) {
             $payment = $currentBusiness->financialTransactions()->whereKey($transaction)->lockForUpdate()->firstOrFail();
 
+            abort_if($payment->correction()->exists(), 409, 'This payment has been voided and cannot be reconciled.');
+
             if (! in_array($payment->status, ['unmatched', 'review'], true) || $payment->sale_id !== null) {
                 abort(409, 'This payment has already been reconciled or is not available for matching.');
             }
 
             $sale = $currentBusiness->sales()->whereKey($validated['sale_id'])->lockForUpdate()->firstOrFail();
 
+            abort_if($sale->correction()->exists(), 409, 'This sale has been voided and cannot be matched.');
+
             if ((int) $sale->amount !== (int) $payment->amount) {
                 throw ValidationException::withMessages(['sale_id' => 'The sale amount must equal the payment amount.']);
             }
 
-            if ($sale->financialTransactions()->exists()) {
+            if ($sale->financialTransactions()->whereDoesntHave('correction')->exists()) {
                 abort(409, 'This sale is already linked to a payment.');
             }
 
