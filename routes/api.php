@@ -2,11 +2,13 @@
 
 use App\Http\Controllers\Api\BusinessController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\DailyClosingController;
 use App\Http\Controllers\Api\DarajaCallbackController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\FinancialTransactionController;
 use App\Http\Controllers\Api\PaymentChannelController;
 use App\Http\Controllers\Api\ReconciliationController;
+use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SaleController;
 use Illuminate\Support\Facades\Route;
 
@@ -36,6 +38,9 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/reconciliation', [ReconciliationController::class, 'index']);
             Route::get('/expenses', [ExpenseController::class, 'index']);
             Route::post('/expenses', [ExpenseController::class, 'store']);
+            Route::get('/daily-closing', [DailyClosingController::class, 'show']);
+            Route::post('/daily-closing', [DailyClosingController::class, 'store']);
+            Route::get('/reports', [ReportController::class, 'show']);
             Route::post('/transactions/{transaction}/match', [ReconciliationController::class, 'match']);
         });
 });

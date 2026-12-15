@@ -39,4 +39,9 @@ class Business extends Model
     {
         return $this->hasMany(Expense::class);
     }
+
+    public function dailyClosings(): HasMany
+    {
+        return $this->hasMany(DailyClosing::class);
+    }
 }

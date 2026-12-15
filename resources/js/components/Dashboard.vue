@@ -5,6 +5,8 @@ import SalesPage from './SalesPage.vue';
 import TransactionsPage from './TransactionsPage.vue';
 import ReconciliationPage from './ReconciliationPage.vue';
 import ExpensesPage from './ExpensesPage.vue';
+import DailyClosingPage from './DailyClosingPage.vue';
+import ReportsPage from './ReportsPage.vue';
 
 const props = defineProps({
     businessId: { type: [Number, String], required: true },
@@ -43,7 +45,7 @@ const currency = computed(() => dashboard.value?.currency ?? 'KES');
 const nav = [
     { label: 'Overview', icon: 'O' }, { label: 'Transactions', icon: '↔' },
     { label: 'Sales', icon: 'S' }, { label: 'Reconciliation', icon: '↳' },
-    { label: 'Cash & expenses', icon: 'C' }, { label: 'Reports', icon: 'R' },
+    { label: 'Cash & expenses', icon: 'C' }, { label: 'Daily closing', icon: 'D' }, { label: 'Reports', icon: 'R' },
 ];
 const channelTypeLabels = {
     mpesa_till: 'M-Pesa Till', mpesa_paybill: 'M-Pesa Paybill', bank: 'Bank transfer', cash: 'Cash',
@@ -315,6 +317,16 @@ watch(period, loadDashboard);
                     :business-id="businessId"
                     :currency="currency"
                     @open-channels="navigate('Payment channels')"
+                />
+                <DailyClosingPage
+                    v-else-if="active === 'Daily closing'"
+                    :business-id="businessId"
+                    :currency="currency"
+                />
+                <ReportsPage
+                    v-else-if="active === 'Reports'"
+                    :business-id="businessId"
+                    :currency="currency"
                 />
                 <template v-else>
                 <section class="welcome-row">

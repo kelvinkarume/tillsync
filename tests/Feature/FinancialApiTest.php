@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Business;
+use App\Models\DailyClosing;
+use App\Models\Expense;
 use App\Models\FinancialTransaction;
 use App\Models\PaymentChannel;
 use App\Models\Sale;
@@ -406,6 +408,63 @@ class FinancialApiTest extends TestCase
             'event' => 'expense.recorded',
         ]);
         $this->assertDatabaseMissing('expenses', ['description' => 'Foreign tenant expense']);
+    }
+
+    public function test_daily_closing_saves_a_tenant_scoped_immutable_snapshot_once(): void
+    {
+        [$user, $business] = $this->createTenant();
+        [, $otherBusiness] = $this->createTenant();
+        Sanctum::actingAs($user);
+        $date = now($business->timezone)->toDateString();
+        $channel = PaymentChannel::create(['business_id' => $business->id, 'name' => 'Till', 'type' => 'mpesa_till']);
+        Sale::create(['business_id' => $business->id, 'recorded_by' => $user->id, 'reference' => 'CLOSE-SALE', 'amount' => 5000, 'currency' => 'KES', 'sold_at' => now($business->timezone)]);
+        FinancialTransaction::create(['business_id' => $business->id, 'payment_channel_id' => $channel->id, 'source' => 'api', 'external_id' => 'close-payment', 'transaction_code' => 'CLOSEPAY1', 'amount' => 4500, 'currency' => 'KES', 'status' => 'unmatched', 'occurred_at' => now($business->timezone)]);
+        Expense::create(['business_id' => $business->id, 'recorded_by' => $user->id, 'payment_channel_id' => $channel->id, 'category' => 'supplies', 'description' => 'Stock', 'amount' => 700, 'currency' => 'KES', 'incurred_at' => now($business->timezone)]);
+
+        $this->getJson("/api/businesses/{$business->id}/daily-closing?date={$date}")->assertOk()
+            ->assertJsonPath('data.summary.sales_total', 5000)
+            ->assertJsonPath('data.summary.payments_total', 4500)
+            ->assertJsonPath('data.summary.unmatched_count', 1)
+            ->assertJsonPath('data.summary.expenses_total', 700)
+            ->assertJsonPath('data.closing', null);
+
+        $closed = $this->postJson("/api/businesses/{$business->id}/daily-closing", ['date' => $date, 'note' => 'Till checked']);
+        $closed->assertCreated()->assertJsonPath('data.payments_total', 4500);
+        $this->postJson("/api/businesses/{$business->id}/daily-closing", ['date' => $date])->assertConflict();
+        $this->getJson("/api/businesses/{$otherBusiness->id}/daily-closing?date={$date}")->assertNotFound();
+
+        $snapshot = DailyClosing::firstOrFail();
+        $this->expectException(\LogicException::class);
+        $snapshot->update(['note' => 'Edited']);
+    }
+
+    public function test_reports_are_tenant_scoped_and_exclude_duplicate_payments(): void
+    {
+        [$user, $business] = $this->createTenant();
+        [, $otherBusiness] = $this->createTenant();
+        Sanctum::actingAs($user);
+        $occurredAt = now($business->timezone);
+        foreach ([['REPORT-A', 1800, 'matched', $business], ['REPORT-B', 1800, 'duplicate', $business], ['REPORT-X', 9900, 'matched', $otherBusiness]] as [$code, $amount, $status, $tenant]) {
+            FinancialTransaction::create([
+                'business_id' => $tenant->id,
+                'source' => 'api',
+                'external_id' => $code,
+                'transaction_code' => $code,
+                'amount' => $amount,
+                'currency' => 'KES',
+                'status' => $status,
+                'occurred_at' => $occurredAt,
+            ]);
+        }
+
+        $date = $occurredAt->toDateString();
+        $this->getJson("/api/businesses/{$business->id}/reports?period=daily&date={$date}")
+            ->assertOk()
+            ->assertJsonPath('data.summary.payments_total', 1800)
+            ->assertJsonPath('data.summary.payments_count', 1)
+            ->assertJsonPath('data.summary.reconciliation_rate', 100)
+            ->assertJsonCount(1, 'data.channels');
+        $this->getJson("/api/businesses/{$otherBusiness->id}/reports?period=daily&date={$date}")->assertNotFound();
     }
 
     /** @return array{User, Business} */
