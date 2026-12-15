@@ -40,7 +40,7 @@
     <header class="site-header">
         <a class="brand" href="/" aria-label="TillSync home"><span class="brand-mark">t</span><span>TillSync<span class="brand-dot">.</span></span></a>
         <nav class="desktop-nav" aria-label="Main navigation"><a href="#product">Product</a><a href="#how-it-works">How it works</a><a href="#for-business">For your business</a></nav>
-        <div class="header-actions"><a class="login-link" href="{{ route('login') }}">Sign in</a><a class="button button-small" href="{{ route('register') }}">Create account <span aria-hidden="true">→</span></a></div>
+        <div class="header-actions"><a class="login-link" href="{{ route('login') }}">Sign in</a><a class="button button-small" href="{{ route('register') }}">Create account <span aria-hidden="true">→</span></a><details class="mobile-menu"><summary aria-label="Open navigation menu">Menu</summary><nav class="mobile-nav" aria-label="Mobile navigation"><a href="#product">Product</a><a href="#how-it-works">How it works</a><a href="#for-business">For your business</a></nav></details></div>
     </header>
 
     <main>
@@ -50,25 +50,25 @@
                 <h1>Know where every <span>shilling</span> went.</h1>
                 <p class="hero-lead">Bring M-Pesa, bank, cash, and sales into one clear view. TillSync helps you spot what matches, what’s missing, and what needs a closer look.</p>
                 <div class="hero-actions"><a class="button" href="{{ route('register') }}">Get started <span aria-hidden="true">→</span></a><a class="text-action" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></a></div>
-                <div class="hero-proof"><span class="proof-icon">✓</span><span>Built for daily business finances</span><i></i><span>KES and Nairobi time</span></div>
+                <div class="hero-proof"><span class="proof-icon">✓</span><span>Built for daily business finances</span><i></i><span>Business-local dates and currency</span></div>
             </div>
 
             <div class="hero-visual" aria-label="Illustration of a TillSync reconciliation dashboard">
                 <div class="visual-orbit orbit-one"></div><div class="visual-orbit orbit-two"></div>
-                <div class="floating-tag tag-mpesa"><span class="tag-mark">M</span><span><strong>M-Pesa received</strong><small>Confirmation recorded</small></span><b>+ KSh 4,500</b></div>
+                <div class="floating-tag tag-mpesa"><span class="tag-mark">M</span><span><strong>M-Pesa received</strong><small>Confirmation recorded</small></span><b>Payment recorded</b></div>
                 <article class="preview-card">
                     <div class="preview-top"><div><span class="preview-eyebrow">SAMPLE VIEW · TODAY AT A GLANCE</span><strong>Daily overview</strong></div><span class="live-pill"><i></i> Dashboard</span></div>
-                    <div class="preview-total"><small>Payments received</small><strong>KSh 28,450</strong><span class="up-tick">Across your channels</span></div>
+                    <div class="preview-total"><small>Payments received</small><strong>Live totals</strong><span class="up-tick">Across your channels</span></div>
                     <div class="preview-chart" aria-hidden="true"><div class="chart-labels"><span>8am</span><span>11am</span><span>2pm</span><span>5pm</span><span>8pm</span></div><svg viewBox="0 0 440 110" preserveAspectRatio="none"><defs><linearGradient id="chart-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#24a47d" stop-opacity=".19"/><stop offset="1" stop-color="#24a47d" stop-opacity="0"/></linearGradient></defs><path d="M0 91 C28 89 36 71 62 77 S98 63 126 68 S160 46 190 56 S225 41 248 46 S282 25 310 38 S344 34 370 18 S412 28 440 7 V110 H0Z" fill="url(#chart-fill)"/><path d="M0 91 C28 89 36 71 62 77 S98 63 126 68 S160 46 190 56 S225 41 248 46 S282 25 310 38 S344 34 370 18 S412 28 440 7" fill="none" stroke="#18886d" stroke-width="3" stroke-linecap="round"/></svg></div>
                     <div class="preview-divider"></div>
                     <div class="preview-bottom"><span class="preview-check">✓</span><span><strong>Reconciliation is moving</strong><small>Payments are checked against recorded sales</small></span><span class="preview-arrow">↗</span></div>
                 </article>
-                <div class="floating-tag tag-match"><span class="match-check">✓</span><span><strong>Sale matched</strong><small>INV-2084 · KSh 2,000</small></span></div>
+                <div class="floating-tag tag-match"><span class="match-check">✓</span><span><strong>Sale matched</strong><small>Payment reconciled</small></span></div>
                 <div class="visual-caption"><span></span> A clearer close starts with a clearer day.</div>
             </div>
         </section>
 
-        <section class="trust-strip" aria-label="Supported financial workflows"><span>ONE WORKSPACE FOR</span><div><b class="trust-m">M</b> M-Pesa Till & Paybill</div><i></i><div><b class="trust-bank">▤</b> Bank transfers</div><i></i><div><b class="trust-cash">KSh</b> Cash & expenses</div><i></i><div><b class="trust-sales">↔</b> Recorded sales</div></section>
+        <section class="trust-strip" aria-label="Supported financial workflows"><span>ONE WORKSPACE FOR</span><div><b class="trust-m">M</b> M-Pesa Till & Paybill</div><i></i><div><b class="trust-bank">▤</b> Bank transfers</div><i></i><div><b class="trust-cash">Cash</b> Cash & expenses</div><i></i><div><b class="trust-sales">↔</b> Recorded sales</div></section>
 
         <section id="product" class="section product-section">
             <div class="section-heading"><div class="eyebrow">A BETTER VIEW OF YOUR MONEY</div><h2>Less chasing numbers.<br><span>More confidence in your close.</span></h2><p>See payments beside the sales they belong to, and keep the exceptions easy to find.</p></div>

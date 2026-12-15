@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\Business;
+use App\Models\SubscriptionPlan;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,9 @@ class RegistrationController extends Controller
                 'email' => $validated['email'],
                 'password' => $validated['password'],
             ]);
+            $user->forceFill([
+                'is_platform_admin' => in_array(strtolower($validated['email']), config('tillsync.admin_emails', []), true),
+            ])->save();
 
             $baseSlug = Str::slug($validated['business_name']) ?: 'business';
             $slug = $baseSlug;
@@ -53,11 +57,12 @@ class RegistrationController extends Controller
                 'approval_status' => 'pending',
             ]);
 
+            $trialPlan = SubscriptionPlan::query()->where('key', 'trial')->where('is_active', true)->firstOrFail();
             $business->subscription()->create([
-                'plan_key' => 'trial',
+                'plan_key' => $trialPlan->key,
                 'status' => 'trial',
-                'started_at' => now(),
-                'trial_ends_at' => now()->addDays(max(0, (int) config('tillsync.trial_days', 14))),
+                'started_at' => now($business->timezone),
+                'trial_ends_at' => now($business->timezone)->addDays($trialPlan->trial_days),
             ]);
 
             $business->users()->attach($user, ['role' => 'owner']);
@@ -74,7 +79,7 @@ class RegistrationController extends Controller
             report($exception);
         }
 
-        return in_array(strtolower($user->email), config('tillsync.admin_emails', []), true)
+        return $user->is_platform_admin
             ? redirect()->route('admin.business-reviews.index')
             : redirect()->route('account.review');
     }

@@ -12,8 +12,6 @@ use Illuminate\Validation\Rule;
 
 class BusinessSettingsController extends Controller
 {
-    private const CURRENCIES = ['KES', 'USD', 'EUR', 'GBP', 'TZS', 'UGX', 'RWF', 'ZAR'];
-
     public function show(Request $request): JsonResponse
     {
         /** @var Business $business */
@@ -29,8 +27,8 @@ class BusinessSettingsController extends Controller
         $validated = $request->validate([
             'phone' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],
-            'currency' => ['required', 'string', Rule::in(self::CURRENCIES)],
-            'timezone' => ['required', Rule::in(['Africa/Nairobi'])],
+            'currency' => ['required', 'string', Rule::exists('currencies', 'code')->where('is_active', true)],
+            'timezone' => ['required', 'string', Rule::in(timezone_identifiers_list())],
         ]);
 
         DB::transaction(function () use ($business, $request, $validated): void {

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -59,5 +60,11 @@ class Business extends Model
     public function invitations(): HasMany
     {
         return $this->hasMany(BusinessInvitation::class);
+    }
+
+    public function expenseCategories(): Builder
+    {
+        return ExpenseCategory::query()->where(fn (Builder $query) => $query
+            ->whereNull('business_id')->orWhere('business_id', $this->id));
     }
 }

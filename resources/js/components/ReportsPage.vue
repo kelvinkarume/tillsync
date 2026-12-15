@@ -1,11 +1,13 @@
 <script setup>
 import axios from 'axios';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, inject, onMounted, ref, watch } from 'vue';
 
-const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' } });
+const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, required: true } });
+const businessTimezone = inject('businessTimezone', 'UTC');
 const period = ref('daily');
-const date = ref(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date()));
-const maxDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date());
+const todayForBusiness = () => new Intl.DateTimeFormat('en-CA', { timeZone: businessTimezone.value }).format(new Date());
+const date = ref(todayForBusiness());
+const maxDate = computed(todayForBusiness);
 const report = ref({ range: {}, summary: {}, channels: [], trend: [] });
 const loading = ref(false);
 const errorMessage = ref('');
@@ -34,7 +36,7 @@ const channelPie = computed(() => {
 const money = value => new Intl.NumberFormat('en-KE', { style: 'currency', currency: props.currency, maximumFractionDigits: 0 }).format(Number(value || 0));
 const barHeight = value => `${Number(value) > 0 ? Math.max(3, Number(value) / chartMaximum.value * 145) : 0}px`;
 const rangeLabel = computed(() => report.value.range?.from === report.value.range?.to
-    ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'long', timeZone: 'Africa/Nairobi' }).format(new Date(`${report.value.range.from}T12:00:00`))
+    ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'long', timeZone: businessTimezone.value }).format(new Date(`${report.value.range.from}T12:00:00`))
     : `${report.value.range?.from || ''} to ${report.value.range?.to || ''}`);
 
 function csvCell(value) {

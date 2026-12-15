@@ -1,10 +1,11 @@
 <script setup>
 import axios from 'axios';
-import { computed, onMounted, ref } from 'vue';
+import { computed, inject, onMounted, ref } from 'vue';
 import CorrectionForm from './CorrectionForm.vue';
 import ModuleDataCharts from './ModuleDataCharts.vue';
 
-const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' }, userRole: { type: String, default: 'cashier' } });
+const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, required: true }, userRole: { type: String, default: 'cashier' } });
+const businessTimezone = inject('businessTimezone', 'UTC');
 const canCorrect = computed(() => ['owner', 'manager', 'accountant'].includes(props.userRole));
 const sales = ref([]);
 const page = ref(1);
@@ -20,7 +21,7 @@ const selectedSaleId = ref('');
 
 function nairobiDateTime() {
     const parts = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Africa/Nairobi', year: 'numeric', month: '2-digit', day: '2-digit',
+        timeZone: businessTimezone.value, year: 'numeric', month: '2-digit', day: '2-digit',
         hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     }).formatToParts(new Date()).reduce((result, part) => ({ ...result, [part.type]: part.value }), {});
 
@@ -32,7 +33,7 @@ const money = value => new Intl.NumberFormat('en-KE', {
     style: 'currency', currency: props.currency, maximumFractionDigits: 0,
 }).format(Number(value || 0));
 const localTime = value => new Intl.DateTimeFormat('en-KE', {
-    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi',
+    dateStyle: 'medium', timeStyle: 'short', timeZone: businessTimezone.value,
 }).format(new Date(value));
 const matchStatus = sale => sale.correction ? 'Voided' : sale.financial_transactions?.some(transaction => transaction.status === 'matched' && !transaction.correction) ? 'Matched' : 'Unmatched';
 const saleChart = computed(() => ['Matched', 'Unmatched', 'Voided'].map(label => ({ label, value: sales.value.filter(sale => matchStatus(sale) === label).reduce((sum, sale) => sum + Number(sale.amount || 0), 0) })));

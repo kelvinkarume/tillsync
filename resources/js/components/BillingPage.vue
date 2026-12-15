@@ -1,15 +1,16 @@
 <script setup>
 import axios from 'axios';
-import { computed, onMounted, ref } from 'vue';
+import { computed, inject, onMounted, ref } from 'vue';
 import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true }, businessName: { type: String, required: true } });
+const businessTimezone = inject('businessTimezone', 'UTC');
 const subscription = ref(null);
 const loading = ref(false);
 const errorMessage = ref('');
 const statusLabel = computed(() => ({ trial: 'Free trial', trial_ended: 'Trial ended', active: 'Active', past_due: 'Payment overdue', cancelled: 'Cancelled' }[subscription.value?.status] || subscription.value?.status || 'Loading'));
-const trialEnd = computed(() => subscription.value?.trial_ends_at ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'long', timeZone: 'Africa/Nairobi' }).format(new Date(subscription.value.trial_ends_at)) : 'Not set');
-const startedAt = computed(() => subscription.value?.started_at ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'long', timeZone: 'Africa/Nairobi' }).format(new Date(subscription.value.started_at)) : 'Not set');
+const trialEnd = computed(() => subscription.value?.trial_ends_at ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'long', timeZone: businessTimezone.value }).format(new Date(subscription.value.trial_ends_at)) : 'Not set');
+const startedAt = computed(() => subscription.value?.started_at ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'long', timeZone: businessTimezone.value }).format(new Date(subscription.value.started_at)) : 'Not set');
 const trialChart = computed(() => {
     const remaining = Math.max(0, Number(subscription.value?.days_remaining || 0));
     const start = Date.parse(subscription.value?.started_at || '');
@@ -45,7 +46,7 @@ onMounted(loadSubscription);
                 <div v-else class="billing-trial-summary"><strong>{{ statusLabel }}</strong><span>Started {{ startedAt }}</span></div>
             </article>
             <article class="panel billing-next-card"><div class="panel-heading"><div><h2>Billing setup</h2><p>Prepare a paid subscription workflow</p></div></div>
-                <div class="billing-setup-state"><span class="billing-setup-icon">KSh</span><div><strong>Paid plans are not configured</strong><p>TillSync is tracking trial status. Plan pricing and payment collection need to be configured before paid subscriptions can start.</p></div></div>
+                <div class="billing-setup-state"><span class="billing-setup-icon">{{ subscription.currency }}</span><div><strong>Paid plans are not configured</strong><p>TillSync is tracking trial status. Plan pricing and payment collection need to be configured before paid subscriptions can start.</p></div></div>
                 <div class="billing-settings-row"><span>Currency</span><strong>{{ subscription.currency }}</strong></div>
                 <div class="billing-settings-row"><span>Payment provider</span><strong>{{ subscription.billing_provider || 'Not connected' }}</strong></div>
             </article>

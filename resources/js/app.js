@@ -8,6 +8,8 @@ const root = document.getElementById('app');
 createApp(Dashboard, {
     businessId: root.dataset.businessId,
     businessName: root.dataset.businessName,
+    businessCurrency: root.dataset.businessCurrency,
+    businessTimezone: root.dataset.businessTimezone,
     userName: root.dataset.userName,
     userRole: root.dataset.userRole,
     csrfToken: root.dataset.csrfToken,

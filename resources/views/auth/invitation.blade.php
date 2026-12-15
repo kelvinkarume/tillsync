@@ -25,5 +25,5 @@
             <button class="submit" type="submit">Accept invitation</button>
         </form>
     @endif
-    <p class="switch">Invitation expires {{ $invitation->expires_at->timezone('Africa/Nairobi')->format('j M Y, g:i a') }}.</p>
+    <p class="switch">Invitation expires {{ $invitation->expires_at->timezone($invitation->business->timezone)->format('j M Y, g:i a') }}.</p>
 </main></body></html>

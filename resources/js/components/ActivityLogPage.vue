@@ -1,10 +1,11 @@
 <script setup>
 import axios from 'axios';
-import { onMounted, ref, watch } from 'vue';
+import { inject, onMounted, ref, watch } from 'vue';
 import { computed } from 'vue';
 import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true } });
+const businessTimezone = inject('businessTimezone', 'UTC');
 const entries = ref([]);
 const events = ref([]);
 const event = ref('');
@@ -26,7 +27,7 @@ const eventNames = {
     'team_member.removed': 'Team member removed',
     'business.settings_updated': 'Business settings updated',
 };
-const dateTime = value => value ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi' }).format(new Date(value)) : 'Unknown time';
+const dateTime = value => value ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: businessTimezone.value }).format(new Date(value)) : 'Unknown time';
 const pretty = value => JSON.stringify(value, null, 2);
 const activityChart = computed(() => [...new Set(entries.value.map(entry => entry.event))].map(event => ({ label: eventNames[event] || event, value: entries.value.filter(entry => entry.event === event).length })).sort((a, b) => b.value - a.value));
 const activityActorChart = computed(() => [...new Set(entries.value.map(entry => entry.actor_name || 'System'))].map(label => ({ label, value: entries.value.filter(entry => (entry.actor_name || 'System') === label).length })).sort((a, b) => b.value - a.value).slice(0, 6));

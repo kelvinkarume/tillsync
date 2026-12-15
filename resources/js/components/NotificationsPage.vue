@@ -1,16 +1,17 @@
 <script setup>
 import axios from 'axios';
-import { onMounted, ref } from 'vue';
+import { inject, onMounted, ref } from 'vue';
 import { computed } from 'vue';
 import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true } });
+const businessTimezone = inject('businessTimezone', 'UTC');
 const emit = defineEmits(['unread-count', 'open-reconciliation']);
 const notifications = ref([]);
 const unreadCount = ref(0);
 const loading = ref(false);
 const errorMessage = ref('');
-const time = value => value ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi' }).format(new Date(value)) : '';
+const time = value => value ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: businessTimezone.value }).format(new Date(value)) : '';
 const notificationEventChart = computed(() => [...new Set(notifications.value.map(item => item.event || item.title))].map(event => ({ label: event, value: notifications.value.filter(item => (item.event || item.title) === event).length })).sort((a, b) => b.value - a.value));
 const notificationReadChart = computed(() => [{ label: 'Unread', value: notifications.value.filter(item => !item.read_at).length }, { label: 'Read', value: notifications.value.filter(item => item.read_at).length }].filter(item => item.value));
 

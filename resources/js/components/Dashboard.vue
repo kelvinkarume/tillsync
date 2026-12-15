@@ -1,6 +1,6 @@
 <script setup>
 import axios from 'axios';
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, provide, ref, watch } from 'vue';
 
 const SalesPage = defineAsyncComponent(() => import('./SalesPage.vue'));
 const TransactionsPage = defineAsyncComponent(() => import('./TransactionsPage.vue'));
@@ -17,12 +17,15 @@ const ModuleDataCharts = defineAsyncComponent(() => import('./ModuleDataCharts.v
 const props = defineProps({
     businessId: { type: [Number, String], required: true },
     businessName: { type: String, required: true },
+    businessCurrency: { type: String, required: true },
+    businessTimezone: { type: String, required: true },
     userName: { type: String, required: true },
     userRole: { type: String, required: true },
     csrfToken: { type: String, required: true },
 });
 
 const active = ref('Overview');
+const mobileMenuOpen = ref(false);
 const range = ref('Today');
 const dashboard = ref(null);
 const loading = ref(false);
@@ -32,7 +35,8 @@ const channelsLoading = ref(false);
 const channelSaving = ref(false);
 const channelError = ref('');
 const channelSuccess = ref('');
-const settings = ref({ phone: '', email: '', currency: 'KES', timezone: 'Africa/Nairobi' });
+const settings = ref({ phone: '', email: '', currency: props.businessCurrency, timezone: props.businessTimezone });
+const availableCurrencies = ref([]);
 const settingsLoading = ref(false);
 const settingsSaving = ref(false);
 const settingsError = ref('');
@@ -44,10 +48,13 @@ const registeringCallbacks = ref({});
 const notificationCount = ref(0);
 const businesses = ref([]);
 const businessSwitcherOpen = ref(false);
-const todayLabel = new Intl.DateTimeFormat('en-KE', {
-    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
-}).format(new Date()).toUpperCase();
-const year = new Date().getFullYear();
+const businessTimezone = computed(() => settings.value.timezone || dashboard.value?.timezone || props.businessTimezone);
+provide('businessTimezone', businessTimezone);
+const timezoneOptions = [...new Set(['UTC', props.businessTimezone, ...(Intl.supportedValuesOf?.('timeZone') || [])])];
+const todayLabel = computed(() => new Intl.DateTimeFormat('en-KE', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: businessTimezone.value,
+}).format(new Date()).toUpperCase());
+const year = computed(() => Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: businessTimezone.value }).format(new Date())));
 const period = computed(() => range.value === 'This week' ? 'week' : 'today');
 const summary = computed(() => dashboard.value?.summary ?? {
     received_total: 0, transaction_count: 0, matched_count: 0,
@@ -56,7 +63,7 @@ const summary = computed(() => dashboard.value?.summary ?? {
 const transactions = computed(() => dashboard.value?.recent_transactions ?? []);
 const channels = computed(() => dashboard.value?.channels ?? []);
 const activity = computed(() => dashboard.value?.activity ?? []);
-const currency = computed(() => dashboard.value?.currency ?? 'KES');
+const currency = computed(() => dashboard.value?.currency ?? settings.value.currency ?? props.businessCurrency);
 const nav = [
     { label: 'Overview', icon: 'O' }, { label: 'Transactions', icon: '↔' },
     { label: 'Sales', icon: 'S' }, { label: 'Reconciliation', icon: '↳' },
@@ -102,7 +109,7 @@ const shortCode = code => {
 };
 
 const time = value => new Intl.DateTimeFormat('en-KE', {
-    hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Nairobi',
+    hour: 'numeric', minute: '2-digit', timeZone: businessTimezone.value,
 }).format(new Date(value));
 
 const statusTone = status => ({ matched: 'green', unmatched: 'amber', review: 'blue', duplicate: 'red', voided: 'red' }[status] || 'blue');
@@ -164,6 +171,7 @@ async function loadDashboard() {
 
 async function navigate(label) {
     active.value = label;
+    mobileMenuOpen.value = false;
     loadNotificationCount();
 
     if (label === 'Payment channels') {
@@ -183,8 +191,13 @@ async function loadSettings() {
     settingsLoading.value = true;
     settingsError.value = '';
     try {
-        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/settings`);
-        settings.value = { phone: response.data.data.phone || '', email: response.data.data.email || '', currency: response.data.data.currency, timezone: response.data.data.timezone };
+        const [settingsResponse, currenciesResponse] = await Promise.all([
+            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/settings`),
+            axios.get('/api/currencies'),
+        ]);
+        const data = settingsResponse.data.data;
+        settings.value = { phone: data.phone || '', email: data.email || '', currency: data.currency, timezone: data.timezone };
+        availableCurrencies.value = currenciesResponse.data.data;
     } catch (error) {
         settingsError.value = error.response?.data?.message || 'We could not load business settings.';
     } finally {
@@ -327,7 +340,8 @@ watch(period, loadDashboard);
 
 <template>
     <div class="shell">
-        <aside class="sidebar">
+        <button v-if="mobileMenuOpen" class="mobile-nav-backdrop" type="button" aria-label="Close navigation menu" @click="mobileMenuOpen = false"></button>
+        <aside :class="['sidebar', { 'mobile-sidebar-open': mobileMenuOpen }]">
             <a class="brand" href="#"><span class="brand-mark">t</span><span>TillSync<span class="brand-dot">.</span><small>FINANCIAL CLARITY</small></span></a>
             <div class="workspace-label">WORKSPACE</div>
             <div class="business-switch-wrap">
@@ -369,7 +383,8 @@ watch(period, loadDashboard);
 
         <main class="main">
             <header class="topbar">
-                <div class="crumb">{{ businessName }} <span>/</span> <strong>{{ active }}</strong></div>
+                <button class="mobile-menu-toggle" type="button" :aria-expanded="mobileMenuOpen" :aria-label="mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'" @click="mobileMenuOpen = !mobileMenuOpen"><span></span><span></span><span></span></button>
+                <div class="crumb"><span class="crumb-business">{{ businessName }}</span> <span>/</span> <strong>{{ active }}</strong></div>
                 <div class="top-actions"><div class="sync-status"><i></i> Workspace data</div><span class="top-divider"></span><span class="avatar top-avatar">{{ initials(userName) }}</span></div>
             </header>
             <div class="content">
@@ -383,8 +398,8 @@ watch(period, loadDashboard);
                         <div class="business-settings-grid">
                             <label>Contact phone<input v-model="settings.phone" type="tel" maxlength="20" placeholder="e.g. +254 700 000 000"></label>
                             <label>Business email<input v-model="settings.email" type="email" maxlength="255" placeholder="accounts@example.co.ke"></label>
-                            <label>Display currency<select v-model="settings.currency" required><option v-for="code in ['KES', 'USD', 'EUR', 'GBP', 'TZS', 'UGX', 'RWF', 'ZAR']" :key="code" :value="code">{{ code }}</option></select></label>
-                            <label>Business timezone<input type="text" value="East Africa — Nairobi" disabled><input v-model="settings.timezone" type="hidden"></label>
+                            <label>Display currency<select v-model="settings.currency" required><option v-for="item in availableCurrencies" :key="item.code" :value="item.code">{{ item.code }} · {{ item.name }}</option></select></label>
+                            <label>Business timezone<select v-model="settings.timezone" required><option v-for="zone in timezoneOptions" :key="zone" :value="zone">{{ zone }}</option></select></label>
                         </div>
                         <p class="channel-form-note">Currency can only change before financial activity or an M-Pesa channel is configured. M-Pesa receipts are denominated in KES.</p>
                         <button class="submit-button" type="submit" :disabled="settingsSaving">{{ settingsSaving ? 'Saving…' : 'Save settings' }}</button>

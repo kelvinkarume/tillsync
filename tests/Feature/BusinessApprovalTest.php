@@ -26,7 +26,7 @@ class BusinessApprovalTest extends TestCase
     public function test_allowlisted_admin_can_approve_pending_business_and_audits_decision(): void
     {
         config()->set('tillsync.admin_emails', ['admin@example.test']);
-        $admin = User::factory()->create(['email' => 'admin@example.test']);
+        $admin = User::factory()->create(['email' => 'admin@example.test', 'is_platform_admin' => true]);
         [, $business] = $this->createPendingBusiness();
 
         $this->actingAs($admin)->get(route('admin.business-reviews.index'))->assertOk()->assertSee($business->name);
@@ -45,7 +45,6 @@ class BusinessApprovalTest extends TestCase
 
     public function test_non_admin_cannot_review_businesses(): void
     {
-        config()->set('tillsync.admin_emails', ['admin@example.test']);
         $this->actingAs(User::factory()->create())->get(route('admin.business-reviews.index'))->assertForbidden();
     }
 

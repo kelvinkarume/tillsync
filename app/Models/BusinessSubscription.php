@@ -27,6 +27,11 @@ class BusinessSubscription extends Model
         return $this->belongsTo(Business::class);
     }
 
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(SubscriptionPlan::class, 'plan_key', 'key');
+    }
+
     public function effectiveStatus(): string
     {
         if ($this->status === 'trial' && $this->trial_ends_at?->isPast()) {

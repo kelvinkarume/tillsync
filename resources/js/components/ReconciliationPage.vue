@@ -1,10 +1,11 @@
 <script setup>
 import axios from 'axios';
-import { onMounted, ref } from 'vue';
+import { inject, onMounted, ref } from 'vue';
 import { computed } from 'vue';
 import ModuleDataCharts from './ModuleDataCharts.vue';
 
-const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' } });
+const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, required: true } });
+const businessTimezone = inject('businessTimezone', 'UTC');
 const queue = ref([]);
 const queuePagination = ref({ current_page: 1, last_page: 1, per_page: 25, total: 0 });
 const page = ref(1);
@@ -23,7 +24,7 @@ const money = amount => new Intl.NumberFormat('en-KE', {
     style: 'currency', currency: props.currency, maximumFractionDigits: 0,
 }).format(Number(amount || 0));
 const localTime = value => new Intl.DateTimeFormat('en-KE', {
-    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi',
+    dateStyle: 'medium', timeStyle: 'short', timeZone: businessTimezone.value,
 }).format(new Date(value));
 const auditLabel = event => ({
     'transaction.auto_matched': 'Automatically matched',

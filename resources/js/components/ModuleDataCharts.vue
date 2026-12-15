@@ -6,7 +6,7 @@ const props = defineProps({
     description: { type: String, default: 'Current records' },
     bars: { type: Array, default: () => [] },
     slices: { type: Array, default: () => [] },
-    currency: { type: String, default: 'KES' },
+    currency: { type: String, default: undefined },
     format: { type: String, default: 'count' },
 });
 const colors = ['#17856b', '#8d82c8', '#e0a64d', '#4d93b8', '#d27665', '#80a66a', '#bd76a1', '#82928b'];

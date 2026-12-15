@@ -1,13 +1,15 @@
 <script setup>
 import axios from 'axios';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, inject, onMounted, ref, watch } from 'vue';
 import CorrectionForm from './CorrectionForm.vue';
 import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const emit = defineEmits(['open-channels']);
-const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' }, userRole: { type: String, default: 'cashier' } });
+const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, required: true }, userRole: { type: String, default: 'cashier' } });
+const businessTimezone = inject('businessTimezone', 'UTC');
 const canCorrect = computed(() => ['owner', 'manager', 'accountant'].includes(props.userRole));
 const expenseData = ref({ summary: { count: 0, total: 0 }, expenses: [] });
+const categories = ref([]);
 const channels = ref([]);
 const period = ref('month');
 const page = ref(1);
@@ -19,32 +21,26 @@ const successMessage = ref('');
 const correctionTarget = ref(null);
 const selectedExpenseId = ref('');
 
-function nairobiDateTime() {
+function localDateTime() {
     const parts = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Africa/Nairobi', year: 'numeric', month: '2-digit', day: '2-digit',
+        timeZone: businessTimezone.value, year: 'numeric', month: '2-digit', day: '2-digit',
         hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     }).formatToParts(new Date()).reduce((result, part) => ({ ...result, [part.type]: part.value }), {});
 
     return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }
 
-const form = ref({ category: 'supplies', description: '', amount: '', payment_channel_id: '', receipt_reference: '', incurred_at: nairobiDateTime() });
-const categories = [
-    { value: 'rent', label: 'Rent' }, { value: 'utilities', label: 'Utilities' },
-    { value: 'salaries', label: 'Salaries and wages' }, { value: 'supplies', label: 'Stock and supplies' },
-    { value: 'transport', label: 'Transport' }, { value: 'fees', label: 'Fees and charges' },
-    { value: 'maintenance', label: 'Maintenance' }, { value: 'other', label: 'Other' },
-];
+const form = ref({ category: '', description: '', amount: '', payment_channel_id: '', receipt_reference: '', incurred_at: localDateTime() });
 const summary = computed(() => expenseData.value.summary);
 const expenses = computed(() => expenseData.value.expenses);
 const money = value => new Intl.NumberFormat('en-KE', {
     style: 'currency', currency: props.currency, maximumFractionDigits: 0,
 }).format(Number(value || 0));
 const localTime = value => new Intl.DateTimeFormat('en-KE', {
-    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi',
+    dateStyle: 'medium', timeStyle: 'short', timeZone: businessTimezone.value,
 }).format(new Date(value));
-const categoryName = value => categories.find(category => category.value === value)?.label || value;
-const expenseCategoryChart = computed(() => categories.map(category => ({ label: category.label, value: expenses.value.filter(expense => expense.category === category.value && !expense.correction).reduce((sum, expense) => sum + Number(expense.amount || 0), 0) })).filter(item => item.value));
+const categoryName = value => categories.value.find(category => category.value === value)?.label || value;
+const expenseCategoryChart = computed(() => categories.value.map(category => ({ label: category.label, value: expenses.value.filter(expense => expense.category === category.value && !expense.correction).reduce((sum, expense) => sum + Number(expense.amount || 0), 0) })).filter(item => item.value));
 const expenseChannelChart = computed(() => [...new Set(expenses.value.filter(expense => !expense.correction).map(expense => expense.payment_channel?.name || 'Unassigned'))].map(label => ({ label, value: expenses.value.filter(expense => !expense.correction && (expense.payment_channel?.name || 'Unassigned') === label).reduce((sum, expense) => sum + Number(expense.amount || 0), 0) })).filter(item => item.value));
 
 function prepareExpenseCorrection() {
@@ -63,6 +59,10 @@ async function loadExpenses() {
         ]);
         const payload = expenseResponse.data.data;
         expenseData.value = payload;
+        categories.value = payload.categories || [];
+        if (!categories.value.some(category => category.value === form.value.category)) {
+            form.value.category = categories.value[0]?.value || '';
+        }
         expensePagination.value = payload.pagination;
         page.value = payload.pagination.current_page;
         channels.value = channelResponse.data.data.filter(channel => channel.is_active);
@@ -87,7 +87,7 @@ async function saveExpense() {
             receipt_reference: form.value.receipt_reference.trim() || null,
         });
         page.value = 1;
-        form.value = { category: 'supplies', description: '', amount: '', payment_channel_id: '', receipt_reference: '', incurred_at: nairobiDateTime() };
+        form.value = { category: categories.value[0]?.value || '', description: '', amount: '', payment_channel_id: '', receipt_reference: '', incurred_at: localDateTime() };
         successMessage.value = 'Expense saved and added to the audit log.';
         await loadExpenses();
     } catch (error) {

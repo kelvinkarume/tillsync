@@ -30,7 +30,7 @@ class SessionController extends Controller
         $businessId = $request->user()->businesses()->value('businesses.id');
 
         if (! $businessId) {
-            if (in_array(strtolower($request->user()->email), config('tillsync.admin_emails', []), true)) {
+            if ($request->user()->is_platform_admin) {
                 return redirect()->route('admin.business-reviews.index');
             }
 
@@ -42,7 +42,7 @@ class SessionController extends Controller
 
         $request->session()->put('active_business_id', $businessId);
 
-        if (in_array(strtolower($request->user()->email), config('tillsync.admin_emails', []), true)) {
+        if ($request->user()->is_platform_admin) {
             return redirect()->route('admin.business-reviews.index');
         }
 

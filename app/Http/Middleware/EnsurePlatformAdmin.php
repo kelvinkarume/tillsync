@@ -10,8 +10,7 @@ class EnsurePlatformAdmin
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $email = strtolower((string) $request->user()?->email);
-        abort_unless($email !== '' && in_array($email, config('tillsync.admin_emails', []), true), 403);
+        abort_unless((bool) $request->user()?->is_platform_admin, 403);
 
         return $next($request);
     }

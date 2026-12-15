@@ -1,10 +1,12 @@
 <script setup>
 import axios from 'axios';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, inject, onMounted, ref, watch } from 'vue';
 import ModuleDataCharts from './ModuleDataCharts.vue';
 
-const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' } });
-const date = ref(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date()));
+const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, required: true } });
+const businessTimezone = inject('businessTimezone', 'UTC');
+const todayForBusiness = () => new Intl.DateTimeFormat('en-CA', { timeZone: businessTimezone.value }).format(new Date());
+const date = ref(todayForBusiness());
 const summary = ref({ sales_total: 0, sales_count: 0, payments_total: 0, payments_count: 0, unmatched_count: 0, expenses_total: 0, expenses_count: 0 });
 const closing = ref(null);
 const note = ref('');
@@ -12,12 +14,12 @@ const loading = ref(false);
 const saving = ref(false);
 const errorMessage = ref('');
 const successMessage = ref('');
-const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date());
+const today = computed(todayForBusiness);
 const net = computed(() => Number(summary.value.payments_total) - Number(summary.value.expenses_total));
 const closingBars = computed(() => [{ label: 'Sales', value: Number(summary.value.sales_total) }, { label: 'Payments', value: Number(summary.value.payments_total) }, { label: 'Expenses', value: Number(summary.value.expenses_total) }, { label: 'Net cash flow', value: Math.max(0, net.value) }]);
 const closingSlices = computed(() => [{ label: 'Payments', value: Number(summary.value.payments_total) }, { label: 'Expenses', value: Number(summary.value.expenses_total) }].filter(item => item.value));
 const money = amount => new Intl.NumberFormat('en-KE', { style: 'currency', currency: props.currency, maximumFractionDigits: 0 }).format(Number(amount || 0));
-const closedAt = computed(() => closing.value ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi' }).format(new Date(closing.value.closed_at)) : '');
+const closedAt = computed(() => closing.value ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: businessTimezone.value }).format(new Date(closing.value.closed_at)) : '');
 
 async function loadClosing() {
     loading.value = true;

@@ -1,10 +1,11 @@
 <script setup>
 import axios from 'axios';
-import { onMounted, ref } from 'vue';
+import { inject, onMounted, ref } from 'vue';
 import { computed } from 'vue';
 import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true }, userRole: { type: String, required: true } });
+const businessTimezone = inject('businessTimezone', 'UTC');
 const members = ref([]);
 const invitations = ref([]);
 const email = ref('');
@@ -76,7 +77,7 @@ async function copyInviteLink() {
     }
 }
 
-const expiration = value => new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium', timeZone: 'Africa/Nairobi' }).format(new Date(value));
+const expiration = value => new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium', timeZone: businessTimezone.value }).format(new Date(value));
 
 async function changeRole(member, nextRole) {
     if (!nextRole || nextRole === member.role) return;

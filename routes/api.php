@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\BusinessSettingsController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DailyClosingController;
+use App\Http\Controllers\Api\CurrencyController;
 use App\Http\Controllers\Api\DarajaCallbackController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\FinancialTransactionController;
@@ -27,6 +28,7 @@ Route::post('/daraja/c2b/{channel}/{signature}/{kind}', DarajaCallbackController
     ->name('daraja.c2b.callback');
 
 Route::middleware(['auth:sanctum', 'verified', 'throttle:api'])->group(function () {
+    Route::get('/currencies', [CurrencyController::class, 'index']);
     Route::get('/businesses/{business}/subscription', [SubscriptionController::class, 'show'])->middleware(['business.owner', 'business.approved']);
     Route::get('/businesses', [BusinessController::class, 'index']);
 

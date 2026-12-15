@@ -14,8 +14,6 @@ use Illuminate\Validation\Rule;
 
 class ExpenseController extends Controller
 {
-    private const CATEGORIES = ['rent', 'utilities', 'salaries', 'supplies', 'transport', 'fees', 'maintenance', 'other'];
-
     public function index(Request $request): JsonResponse
     {
         /** @var Business $business */
@@ -42,6 +40,7 @@ class ExpenseController extends Controller
                 'currency' => $business->currency,
                 'summary' => ['count' => (int) $summary->expense_count, 'total' => (int) $summary->expense_total],
                 'expenses' => $expenses->items(),
+                'categories' => $business->expenseCategories()->where('is_active', true)->orderBy('name')->get(['slug as value', 'name as label']),
                 'pagination' => [
                     'current_page' => $expenses->currentPage(),
                     'last_page' => $expenses->lastPage(),
@@ -62,7 +61,12 @@ class ExpenseController extends Controller
                 Rule::exists('payment_channels', 'id')->where(fn (Builder $query) => $query
                     ->where('business_id', $business->id)->where('is_active', true)),
             ],
-            'category' => ['required', Rule::in(self::CATEGORIES)],
+            'category' => [
+                'required', 'string',
+                Rule::exists('expense_categories', 'slug')->where(fn (Builder $query) => $query
+                    ->where('is_active', true)
+                    ->where(fn (Builder $scope) => $scope->whereNull('business_id')->orWhere('business_id', $business->id))),
+            ],
             'description' => ['required', 'string', 'max:180'],
             'amount' => ['required', 'integer', 'min:1', 'max:999999999999'],
             'receipt_reference' => ['nullable', 'string', 'max:100'],

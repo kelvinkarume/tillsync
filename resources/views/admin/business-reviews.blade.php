@@ -20,7 +20,7 @@
                 @foreach ($businesses as $business)
                     @php($owner = $business->users->first())
                     <article class="card">
-                        <div class="card-head"><div><h2>{{ $business->name }}</h2><div class="muted">Registered {{ $business->created_at?->timezone('Africa/Nairobi')->format('d M Y, H:i') }} EAT</div></div><span class="pending">Pending</span></div>
+                        <div class="card-head"><div><h2>{{ $business->name }}</h2><div class="muted">Registered {{ $business->created_at?->timezone($business->timezone)->format('d M Y, H:i') }} {{ $business->timezone }}</div></div><span class="pending">Pending</span></div>
                         <div class="meta"><span><b>Owner:</b> {{ $owner?->name ?? 'Unknown' }}</span><span><b>Email:</b> {{ $owner?->email ?? '—' }}</span><span><b>Email verified:</b> {{ $owner?->hasVerifiedEmail() ? 'Yes' : 'No' }}</span><span><b>Phone:</b> {{ $business->phone ?: '—' }}</span></div>
                         <form class="actions" method="post" action="{{ route('admin.business-reviews.update', $business) }}">@csrf<textarea name="review_note" maxlength="2000" placeholder="Required only if you decline the application"></textarea><button class="btn approve" name="decision" value="approved">Approve account</button><button class="btn reject" name="decision" value="rejected" onclick="return confirm('Decline this business application?')">Decline</button></form>
                     </article>

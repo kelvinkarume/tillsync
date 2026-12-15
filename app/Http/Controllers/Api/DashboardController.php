@@ -116,6 +116,7 @@ class DashboardController extends Controller
             'data' => [
                 'period' => $period,
                 'currency' => $business->currency,
+                'timezone' => $business->timezone,
                 'summary' => [
                     'received_total' => (int) $summary->received_total,
                     'transaction_count' => $count,
