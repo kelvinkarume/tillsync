@@ -73,14 +73,16 @@ class RegistrationController extends Controller
         auth()->login($user);
         $request->session()->regenerate();
         $request->session()->put('active_business_id', $user->businesses()->value('businesses.id'));
-        try {
-            $user->sendEmailVerificationNotification();
-        } catch (Throwable $exception) {
-            report($exception);
+        if ($user->is_platform_admin) {
+            try {
+                $user->sendEmailVerificationNotification();
+            } catch (Throwable $exception) {
+                report($exception);
+            }
         }
 
         return $user->is_platform_admin
-            ? redirect()->route('admin.business-reviews.index')
+            ? redirect()->route('admin.index')
             : redirect()->route('account.review');
     }
 }

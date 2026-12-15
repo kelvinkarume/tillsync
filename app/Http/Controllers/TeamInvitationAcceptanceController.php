@@ -12,7 +12,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
-use Throwable;
 
 class TeamInvitationAcceptanceController extends Controller
 {
@@ -90,13 +89,6 @@ class TeamInvitationAcceptanceController extends Controller
             $request->session()->regenerate();
         }
         $request->session()->put('active_business_id', $business->id);
-        if (! $acceptedUser->hasVerifiedEmail()) {
-            try {
-                $acceptedUser->sendEmailVerificationNotification();
-            } catch (Throwable $exception) {
-                report($exception);
-            }
-        }
 
         return redirect()->route('dashboard')->with('status', 'You joined '.$business->name.' on TillSync.');
     }

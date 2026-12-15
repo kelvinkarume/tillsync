@@ -27,7 +27,7 @@ Route::post('/daraja/c2b/{channel}/{signature}/{kind}', DarajaCallbackController
     ->middleware('throttle:600,1')
     ->name('daraja.c2b.callback');
 
-Route::middleware(['auth:sanctum', 'verified', 'throttle:api'])->group(function () {
+Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/currencies', [CurrencyController::class, 'index']);
     Route::get('/businesses/{business}/subscription', [SubscriptionController::class, 'show'])->middleware(['business.owner', 'business.approved']);
     Route::get('/businesses', [BusinessController::class, 'index']);

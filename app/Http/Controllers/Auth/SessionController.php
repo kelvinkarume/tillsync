@@ -31,7 +31,7 @@ class SessionController extends Controller
 
         if (! $businessId) {
             if ($request->user()->is_platform_admin) {
-                return redirect()->route('admin.business-reviews.index');
+                return redirect()->route('admin.index');
             }
 
             Auth::logout();
@@ -43,7 +43,7 @@ class SessionController extends Controller
         $request->session()->put('active_business_id', $businessId);
 
         if ($request->user()->is_platform_admin) {
-            return redirect()->route('admin.business-reviews.index');
+            return redirect()->route('admin.index');
         }
 
         $business = $request->user()->businesses()->whereKey($businessId)->first();

@@ -81,6 +81,7 @@ Route::get('/account-review', function (Request $request) {
 })->middleware('auth')->name('account.review');
 
 Route::prefix('/admin')->name('admin.')->middleware(['auth', 'verified', 'platform.admin'])->group(function () {
+    Route::get('/', [\App\Http\Controllers\Admin\BusinessReviewController::class, 'dashboard'])->name('index');
     Route::get('/business-reviews', [\App\Http\Controllers\Admin\BusinessReviewController::class, 'index'])->name('business-reviews.index');
     Route::post('/business-reviews/{business}', [\App\Http\Controllers\Admin\BusinessReviewController::class, 'update'])->middleware('throttle:financial-write')->name('business-reviews.update');
 });
@@ -89,5 +90,5 @@ Route::get('/dashboard', fn (\Illuminate\Http\Request $request) => view('welcome
     'business' => $request->attributes->get('currentBusiness'),
     'user' => $request->user(),
 ]))
-    ->middleware(['auth', 'verified', 'business.member', 'business.approved'])
+    ->middleware(['auth', 'business.member', 'business.approved'])
     ->name('dashboard');
