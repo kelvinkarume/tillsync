@@ -50,6 +50,7 @@ class RegistrationController extends Controller
                 'name' => $validated['business_name'],
                 'slug' => $slug,
                 'phone' => $validated['phone'] ?? null,
+                'approval_status' => 'pending',
             ]);
 
             $business->subscription()->create([
@@ -73,6 +74,8 @@ class RegistrationController extends Controller
             report($exception);
         }
 
-        return redirect()->route('dashboard');
+        return in_array(strtolower($user->email), config('tillsync.admin_emails', []), true)
+            ? redirect()->route('admin.business-reviews.index')
+            : redirect()->route('account.review');
     }
 }

@@ -74,9 +74,20 @@ Route::post('/business/active', BusinessSwitchController::class)->middleware('au
 Route::get('/invitations/{token}', [TeamInvitationAcceptanceController::class, 'show'])->name('invitations.show');
 Route::post('/invitations/{token}/accept', [TeamInvitationAcceptanceController::class, 'accept'])->middleware('throttle:invitation-accept')->name('invitations.accept');
 
+Route::get('/account-review', function (Request $request) {
+    $businesses = $request->user()->businesses()->get(['businesses.id', 'businesses.name', 'businesses.approval_status', 'businesses.review_note']);
+
+    return response()->view('auth.account-review', compact('businesses'));
+})->middleware('auth')->name('account.review');
+
+Route::prefix('/admin')->name('admin.')->middleware(['auth', 'platform.admin'])->group(function () {
+    Route::get('/business-reviews', [\App\Http\Controllers\Admin\BusinessReviewController::class, 'index'])->name('business-reviews.index');
+    Route::post('/business-reviews/{business}', [\App\Http\Controllers\Admin\BusinessReviewController::class, 'update'])->middleware('throttle:financial-write')->name('business-reviews.update');
+});
+
 Route::get('/dashboard', fn (\Illuminate\Http\Request $request) => view('welcome', [
     'business' => $request->attributes->get('currentBusiness'),
     'user' => $request->user(),
 ]))
-    ->middleware(['auth', 'verified', 'business.member'])
+    ->middleware(['auth', 'verified', 'business.member', 'business.approved'])
     ->name('dashboard');

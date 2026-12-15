@@ -4,8 +4,10 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use App\Http\Middleware\EnsureBusinessMembership;
+use App\Http\Middleware\EnsureBusinessApproved;
 use App\Http\Middleware\EnsureBusinessOwner;
 use App\Http\Middleware\EnsureBusinessRole;
+use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\SecurityHeaders;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -20,7 +22,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'business.member' => EnsureBusinessMembership::class,
             'business.owner' => EnsureBusinessOwner::class,
+            'business.approved' => EnsureBusinessApproved::class,
             'business.role' => EnsureBusinessRole::class,
+            'platform.admin' => EnsurePlatformAdmin::class,
         ]);
         $middleware->statefulApi();
     })

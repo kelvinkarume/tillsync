@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Models\PaymentChannel;
+use App\Services\DarajaC2bRegistrar;
 use App\Services\DarajaCallbackUrl;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -23,11 +24,16 @@ class PaymentChannelController extends Controller
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, DarajaC2bRegistrar $daraja, DarajaCallbackUrl $callbackUrl): JsonResponse
     {
         /** @var Business $business */
         $business = $request->attributes->get('currentBusiness');
         $type = $request->input('type');
+        $accountReferenceRules = ['required_if:type,mpesa_till,mpesa_paybill', 'nullable', 'string', 'max:100'];
+        if (in_array($type, ['mpesa_till', 'mpesa_paybill'], true)) {
+            $accountReferenceRules[] = 'regex:/^[0-9]{5,10}$/';
+            $accountReferenceRules[] = Rule::unique('payment_channels', 'daraja_shortcode');
+        }
 
         $validated = $request->validate([
             'name' => [
@@ -35,11 +41,7 @@ class PaymentChannelController extends Controller
                 Rule::unique('payment_channels', 'name')->where(fn (Builder $query) => $query->where('business_id', $business->id)),
             ],
             'type' => ['required', Rule::in(['mpesa_till', 'mpesa_paybill', 'bank', 'cash'])],
-            'account_reference' => [
-                'required_if:type,mpesa_till,mpesa_paybill', 'nullable', 'string', 'max:100',
-                Rule::unique('payment_channels', 'account_reference')->where(fn (Builder $query) => $query
-                    ->where('business_id', $business->id)->where('type', $type)),
-            ],
+            'account_reference' => $accountReferenceRules,
         ]);
 
         $channel = DB::transaction(function () use ($business, $validated) {
@@ -48,10 +50,37 @@ class PaymentChannelController extends Controller
                 abort(422, 'M-Pesa channels require KES as the business currency.');
             }
 
-            return $lockedBusiness->paymentChannels()->create([...$validated, 'is_active' => true]);
+            return $lockedBusiness->paymentChannels()->create([
+                ...$validated,
+                'daraja_shortcode' => in_array($validated['type'], ['mpesa_till', 'mpesa_paybill'], true) ? $validated['account_reference'] : null,
+                'is_active' => true,
+            ]);
         });
 
+        if (str_starts_with($channel->type, 'mpesa_')) {
+            $channel = $daraja->register($channel, $callbackUrl);
+        }
+
         return response()->json(['data' => $channel->loadCount('financialTransactions')], 201);
+    }
+
+    public function registerDarajaCallbacks(
+        Request $request,
+        string $business,
+        string $channel,
+        DarajaC2bRegistrar $daraja,
+        DarajaCallbackUrl $callbackUrl,
+    ): JsonResponse {
+        $currentBusiness = $request->attributes->get('currentBusiness');
+        $paymentChannel = $currentBusiness->paymentChannels()->whereKey($channel)->firstOrFail();
+        $registered = $daraja->register($paymentChannel, $callbackUrl);
+
+        return response()->json([
+            'data' => $registered->loadCount('financialTransactions'),
+            'message' => $registered->daraja_callback_status === 'registered'
+                ? 'Safaricom registered the callback URLs.'
+                : ($registered->daraja_callback_error ?? 'Callback registration is incomplete.'),
+        ]);
     }
 
     public function update(Request $request, string $business, string $channel): JsonResponse
@@ -62,6 +91,11 @@ class PaymentChannelController extends Controller
             $lockedBusiness = Business::query()->whereKey($currentBusiness->id)->lockForUpdate()->firstOrFail();
             $paymentChannel = $lockedBusiness->paymentChannels()->whereKey($channel)->lockForUpdate()->firstOrFail();
             $type = $request->input('type', $paymentChannel->type);
+            $accountReferenceRules = ['sometimes', 'required_if:type,mpesa_till,mpesa_paybill', 'nullable', 'string', 'max:100'];
+            if (in_array($type, ['mpesa_till', 'mpesa_paybill'], true)) {
+                $accountReferenceRules[] = 'regex:/^[0-9]{5,10}$/';
+                $accountReferenceRules[] = Rule::unique('payment_channels', 'daraja_shortcode')->ignore($paymentChannel->id);
+            }
 
             $validated = $request->validate([
                 'name' => [
@@ -69,11 +103,7 @@ class PaymentChannelController extends Controller
                     Rule::unique('payment_channels', 'name')->ignore($paymentChannel->id)->where(fn (Builder $query) => $query->where('business_id', $lockedBusiness->id)),
                 ],
                 'type' => ['sometimes', 'required', Rule::in(['mpesa_till', 'mpesa_paybill', 'bank', 'cash'])],
-                'account_reference' => [
-                    'sometimes', 'required_if:type,mpesa_till,mpesa_paybill', 'nullable', 'string', 'max:100',
-                    Rule::unique('payment_channels', 'account_reference')->ignore($paymentChannel->id)->where(fn (Builder $query) => $query
-                        ->where('business_id', $lockedBusiness->id)->where('type', $type)),
-                ],
+                'account_reference' => $accountReferenceRules,
                 'is_active' => ['sometimes', 'required', 'boolean'],
             ]);
 
@@ -81,16 +111,24 @@ class PaymentChannelController extends Controller
                 abort(422, 'M-Pesa channels require KES as the business currency.');
             }
 
-            if (isset($validated['type']) && $validated['type'] !== $paymentChannel->type && $paymentChannel->financialTransactions()->exists()) {
-                abort(409, 'A channel with transaction history cannot change type.');
+            if (isset($validated['type']) && $validated['type'] !== $paymentChannel->type
+                && ($paymentChannel->financialTransactions()->exists() || $paymentChannel->daraja_callback_status === 'registered')) {
+                abort(409, 'A channel with transaction history or registered Daraja callbacks cannot change type.');
+            }
+
+            if (array_key_exists('account_reference', $validated)
+                && $validated['account_reference'] !== $paymentChannel->account_reference
+                && $paymentChannel->daraja_callback_status === 'registered') {
+                abort(409, 'This shortcode has registered Safaricom callbacks. Create a new channel to connect a different shortcode.');
             }
 
             $effectiveReference = $validated['account_reference'] ?? $paymentChannel->account_reference;
-            if (isset($validated['type']) && $validated['type'] !== $paymentChannel->type && $effectiveReference !== null) {
-                $referenceIsUsed = $lockedBusiness->paymentChannels()
-                    ->where('type', $validated['type'])
-                    ->where('account_reference', $effectiveReference)
-                    ->where('payment_channels.id', '<>', $paymentChannel->id)
+            $effectiveType = $validated['type'] ?? $paymentChannel->type;
+            abort_if(in_array($effectiveType, ['mpesa_till', 'mpesa_paybill'], true) && ! filled($effectiveReference), 422, 'Enter the Till or Paybill shortcode before saving.');
+            if (in_array($effectiveType, ['mpesa_till', 'mpesa_paybill'], true) && $effectiveReference !== null) {
+                $referenceIsUsed = PaymentChannel::query()
+                    ->where('daraja_shortcode', $effectiveReference)
+                    ->where('id', '<>', $paymentChannel->id)
                     ->exists();
 
                 if ($referenceIsUsed) {
@@ -98,7 +136,12 @@ class PaymentChannelController extends Controller
                 }
             }
 
-            $paymentChannel->update($validated);
+            $newType = $validated['type'] ?? $paymentChannel->type;
+            $newReference = $validated['account_reference'] ?? $paymentChannel->account_reference;
+            $paymentChannel->update([
+                ...$validated,
+                'daraja_shortcode' => in_array($newType, ['mpesa_till', 'mpesa_paybill'], true) ? $newReference : null,
+            ]);
 
             return $paymentChannel->refresh()->loadCount('financialTransactions');
         });

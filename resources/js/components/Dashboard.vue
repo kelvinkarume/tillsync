@@ -1,6 +1,6 @@
 <script setup>
 import axios from 'axios';
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 
 const SalesPage = defineAsyncComponent(() => import('./SalesPage.vue'));
 const TransactionsPage = defineAsyncComponent(() => import('./TransactionsPage.vue'));
@@ -40,6 +40,7 @@ const settingsSuccess = ref('');
 const channelForm = ref({ name: '', type: 'mpesa_till', account_reference: '' });
 const callbackUrls = ref({});
 const selectedCallbackChannel = ref(null);
+const registeringCallbacks = ref({});
 const notificationCount = ref(0);
 const businesses = ref([]);
 const businessSwitcherOpen = ref(false);
@@ -66,6 +67,7 @@ const channelTypeLabels = {
 };
 const channelTypeChart = computed(() => ['mpesa_till', 'mpesa_paybill', 'bank', 'cash'].map(type => ({ label: channelTypeLabels[type], value: paymentChannels.value.filter(channel => channel.type === type).length })).filter(item => item.value));
 const channelStateChart = computed(() => [{ label: 'Active', value: paymentChannels.value.filter(channel => channel.is_active).length }, { label: 'Disabled', value: paymentChannels.value.filter(channel => !channel.is_active).length }].filter(item => item.value));
+const callbackStatusLabel = status => ({ registered: 'Safaricom connected', awaiting_credentials: 'Admin setup required', failed: 'Setup needs attention', unconfigured: 'Not configured' }[status] || 'Setup pending');
 
 const money = value => new Intl.NumberFormat('en-KE', {
     style: 'currency', currency: currency.value, maximumFractionDigits: 0,
@@ -234,7 +236,14 @@ async function createPaymentChannel() {
         const response = await axios.post(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels`, payload);
         paymentChannels.value.push(response.data.data);
         channelForm.value = { name: '', type: 'mpesa_till', account_reference: '' };
-        channelSuccess.value = 'Payment channel added.';
+        const registrationStatus = response.data.data.daraja_callback_status;
+        channelSuccess.value = registrationStatus === 'registered'
+            ? 'Payment channel added and Safaricom callbacks registered.'
+            : registrationStatus === 'awaiting_credentials'
+                ? 'Payment channel added. A TillSync administrator must configure Daraja credentials to connect callbacks.'
+                : registrationStatus === 'failed'
+                    ? 'Payment channel added, but Safaricom callback registration needs attention. Review the channel status below.'
+                    : 'Payment channel added.';
     } catch (error) {
         channelError.value = error.response?.data?.errors
             ? Object.values(error.response.data.errors).flat().join(' ')
@@ -279,6 +288,21 @@ async function showDarajaUrls(channel) {
     }
 }
 
+async function registerDarajaCallbacks(channel) {
+    channelError.value = '';
+    channelSuccess.value = '';
+    registeringCallbacks.value[channel.id] = true;
+    try {
+        const response = await axios.post(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels/${channel.id}/register-daraja-callbacks`);
+        Object.assign(channel, response.data.data);
+        channelSuccess.value = response.data.message;
+    } catch (error) {
+        channelError.value = error.response?.data?.message || 'We could not register callbacks with Safaricom.';
+    } finally {
+        registeringCallbacks.value[channel.id] = false;
+    }
+}
+
 async function copyCallbackUrl(value) {
     try {
         await navigator.clipboard.writeText(value);
@@ -288,9 +312,16 @@ async function copyCallbackUrl(value) {
     }
 }
 
-onMounted(loadDashboard);
+let dashboardRefreshTimer;
+onMounted(() => {
+    loadDashboard();
+    dashboardRefreshTimer = window.setInterval(() => {
+        if (active.value === 'Overview' && document.visibilityState === 'visible') loadDashboard();
+    }, 30000);
+});
 onMounted(loadNotificationCount);
 onMounted(loadBusinesses);
+onUnmounted(() => window.clearInterval(dashboardRefreshTimer));
 watch(period, loadDashboard);
 </script>
 
@@ -371,7 +402,7 @@ watch(period, loadDashboard);
                                 <label>Channel type<select v-model="channelForm.type" required><option value="mpesa_till">M-Pesa Till</option><option value="mpesa_paybill">M-Pesa Paybill</option><option value="bank">Bank transfer</option><option value="cash">Cash</option></select></label>
                                 <label>Display name<input v-model="channelForm.name" maxlength="120" placeholder="e.g. Westlands Till" required></label>
                                 <label v-if="channelForm.type !== 'cash'">{{ channelForm.type === 'mpesa_till' ? 'Till number' : channelForm.type === 'mpesa_paybill' ? 'Paybill number' : 'Account reference' }}<input v-model="channelForm.account_reference" maxlength="100" :required="channelForm.type.startsWith('mpesa_')" placeholder="Enter account reference"></label>
-                                <p class="channel-form-note">No credentials are entered here. Daraja API credentials stay on the server.</p>
+                                <p class="channel-form-note">After adding a Till or Paybill, TillSync registers its callback URLs with Safaricom. Confirmed M-Pesa payments then appear in your transaction cards automatically. Daraja credentials stay on the server.</p>
                                 <button class="submit-button" type="submit" :disabled="channelSaving">{{ channelSaving ? 'Saving…' : 'Add channel' }}</button>
                             </form>
                         </article>
@@ -383,13 +414,14 @@ watch(period, loadDashboard);
                                 <template v-for="channel in paymentChannels" :key="channel.id">
                                     <div class="channel-row">
                                         <span :class="['channel-type-icon', channel.type]">{{ channel.type.startsWith('mpesa_') ? 'M' : channel.type === 'cash' ? '$' : 'B' }}</span>
-                                        <div class="channel-row-info"><strong>{{ channel.name }}</strong><small>{{ channelTypeLabels[channel.type] }}<template v-if="channel.account_reference"> · {{ channel.account_reference }}</template></small><small>{{ channel.financial_transactions_count }} recorded transactions</small></div>
+                                        <div class="channel-row-info"><strong>{{ channel.name }}</strong><small>{{ channelTypeLabels[channel.type] }}<template v-if="channel.account_reference"> · {{ channel.account_reference }}</template></small><small>{{ channel.financial_transactions_count }} recorded transactions</small><small v-if="channel.type.startsWith('mpesa_')">Daraja: {{ callbackStatusLabel(channel.daraja_callback_status) }}<template v-if="channel.daraja_callback_error"> · {{ channel.daraja_callback_error }}</template></small></div>
                                         <button v-if="channel.type.startsWith('mpesa_') && ['owner', 'manager'].includes(userRole)" class="channel-callback-button" @click="showDarajaUrls(channel)">{{ selectedCallbackChannel === channel.id ? 'Hide URLs' : 'Callback URLs' }}</button>
+                                        <button v-if="channel.type.startsWith('mpesa_') && ['owner', 'manager'].includes(userRole) && channel.daraja_callback_status !== 'registered'" class="channel-callback-button" :disabled="registeringCallbacks[channel.id]" @click="registerDarajaCallbacks(channel)">{{ registeringCallbacks[channel.id] ? 'Connecting…' : 'Retry setup' }}</button>
                                         <span :class="['channel-state', channel.is_active ? 'active' : 'inactive']"><i></i>{{ channel.is_active ? 'Active' : 'Disabled' }}</span>
                                         <button :class="['channel-toggle', { disable: channel.is_active }]" @click="togglePaymentChannel(channel)">{{ channel.is_active ? 'Disable' : 'Enable' }}</button>
                                     </div>
                                     <div v-if="selectedCallbackChannel === channel.id && callbackUrls[channel.id]" class="callback-url-box">
-                                        <p>Register these signed URLs in the Daraja portal. Set APP_URL to your public HTTPS domain first, and keep the URLs private.</p>
+                                        <p>These signed C2B callbacks are submitted to Safaricom for this shortcode. Incoming payments appear after Safaricom confirms callback registration and sends a payment confirmation. Set APP_URL to your public HTTPS domain first, and keep the URLs private.</p>
                                         <label>Validation URL<div><input readonly :value="callbackUrls[channel.id].validation_url"><button @click="copyCallbackUrl(callbackUrls[channel.id].validation_url)">Copy</button></div></label>
                                         <label>Confirmation URL<div><input readonly :value="callbackUrls[channel.id].confirmation_url"><button @click="copyCallbackUrl(callbackUrls[channel.id].confirmation_url)">Copy</button></div></label>
                                     </div>

@@ -27,11 +27,11 @@ Route::post('/daraja/c2b/{channel}/{signature}/{kind}', DarajaCallbackController
     ->name('daraja.c2b.callback');
 
 Route::middleware(['auth:sanctum', 'verified', 'throttle:api'])->group(function () {
-    Route::get('/businesses/{business}/subscription', [SubscriptionController::class, 'show'])->middleware('business.owner');
+    Route::get('/businesses/{business}/subscription', [SubscriptionController::class, 'show'])->middleware(['business.owner', 'business.approved']);
     Route::get('/businesses', [BusinessController::class, 'index']);
 
     Route::prefix('/businesses/{business}')
-        ->middleware('business.member')
+        ->middleware(['business.member', 'business.approved'])
         ->group(function () {
             Route::get('/settings', [BusinessSettingsController::class, 'show'])->middleware('business.role:owner,manager');
             Route::patch('/settings', [BusinessSettingsController::class, 'update'])->middleware(['business.role:owner,manager', 'throttle:financial-write']);
@@ -39,6 +39,7 @@ Route::middleware(['auth:sanctum', 'verified', 'throttle:api'])->group(function 
             Route::get('/payment-channels', [PaymentChannelController::class, 'index']);
             Route::post('/payment-channels', [PaymentChannelController::class, 'store'])->middleware(['business.role:owner,manager', 'throttle:financial-write']);
             Route::patch('/payment-channels/{channel}', [PaymentChannelController::class, 'update'])->middleware(['business.role:owner,manager', 'throttle:financial-write']);
+            Route::post('/payment-channels/{channel}/register-daraja-callbacks', [PaymentChannelController::class, 'registerDarajaCallbacks'])->middleware(['business.role:owner,manager', 'throttle:financial-write']);
             Route::get('/payment-channels/{channel}/daraja-callback-urls', [PaymentChannelController::class, 'darajaCallbackUrls'])->middleware('business.role:owner,manager');
             Route::get('/sales', [SaleController::class, 'index']);
             Route::post('/sales', [SaleController::class, 'store'])->middleware('throttle:financial-write');

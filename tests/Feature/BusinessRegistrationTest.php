@@ -26,10 +26,11 @@ class BusinessRegistrationTest extends TestCase
 
         $user = User::where('email', 'mary@example.test')->firstOrFail();
 
-        $response->assertRedirect(route('dashboard'));
+        $response->assertRedirect(route('account.review'));
         $this->assertAuthenticatedAs($user);
         $this->assertSame(1, Business::count());
         $this->assertSame('Karibu Stores', $user->businesses()->firstOrFail()->name);
+        $this->assertSame('pending', $user->businesses()->firstOrFail()->approval_status);
         $this->assertSame('owner', $user->businesses()->firstOrFail()->pivot->role);
         $this->assertSame('KES', $user->businesses()->firstOrFail()->currency);
         $this->assertSame('trial', $user->businesses()->firstOrFail()->subscription->status);

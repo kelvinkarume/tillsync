@@ -245,8 +245,6 @@ class FinancialApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.validation_url', $urls['validation_url'])
             ->assertJsonPath('data.confirmation_url', $urls['confirmation_url']);
-        auth()->logout();
-
         $validation = $this->postJson($urls['validation_url'], $payload);
         $validation->assertOk()->assertJsonPath('ResultCode', 0);
         $this->assertDatabaseCount('financial_transactions', 0);

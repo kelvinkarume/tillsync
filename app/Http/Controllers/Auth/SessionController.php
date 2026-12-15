@@ -30,6 +30,10 @@ class SessionController extends Controller
         $businessId = $request->user()->businesses()->value('businesses.id');
 
         if (! $businessId) {
+            if (in_array(strtolower($request->user()->email), config('tillsync.admin_emails', []), true)) {
+                return redirect()->route('admin.business-reviews.index');
+            }
+
             Auth::logout();
             $request->session()->invalidate();
 
@@ -37,6 +41,15 @@ class SessionController extends Controller
         }
 
         $request->session()->put('active_business_id', $businessId);
+
+        if (in_array(strtolower($request->user()->email), config('tillsync.admin_emails', []), true)) {
+            return redirect()->route('admin.business-reviews.index');
+        }
+
+        $business = $request->user()->businesses()->whereKey($businessId)->first();
+        if ($business?->approval_status !== 'approved') {
+            return redirect()->route('account.review');
+        }
 
         $invitationToken = $request->input('invitation');
         if (is_string($invitationToken) && preg_match('/^[A-Za-z0-9]{64}$/', $invitationToken)) {

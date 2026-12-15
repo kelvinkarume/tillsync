@@ -9,7 +9,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Business extends Model
 {
-    protected $fillable = ['name', 'slug', 'phone', 'email', 'currency', 'timezone'];
+    protected $fillable = ['name', 'slug', 'phone', 'email', 'currency', 'timezone', 'approval_status', 'review_note', 'reviewed_at', 'reviewed_by'];
+
+    protected function casts(): array
+    {
+        return ['reviewed_at' => 'datetime'];
+    }
 
     public function users(): BelongsToMany
     {
