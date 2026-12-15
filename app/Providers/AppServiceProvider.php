@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
@@ -24,6 +25,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $trustedProxies = config('tillsync.trusted_proxies', []);
+        if ($trustedProxies !== []) {
+            TrustProxies::at($trustedProxies);
+        }
+
         if (config('app.env') === 'production') {
             URL::forceRootUrl(config('app.url'));
             URL::forceScheme('https');

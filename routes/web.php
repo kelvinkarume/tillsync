@@ -80,7 +80,7 @@ Route::get('/account-review', function (Request $request) {
     return response()->view('auth.account-review', compact('businesses'));
 })->middleware('auth')->name('account.review');
 
-Route::prefix('/admin')->name('admin.')->middleware(['auth', 'platform.admin'])->group(function () {
+Route::prefix('/admin')->name('admin.')->middleware(['auth', 'verified', 'platform.admin'])->group(function () {
     Route::get('/business-reviews', [\App\Http\Controllers\Admin\BusinessReviewController::class, 'index'])->name('business-reviews.index');
     Route::post('/business-reviews/{business}', [\App\Http\Controllers\Admin\BusinessReviewController::class, 'update'])->middleware('throttle:financial-write')->name('business-reviews.update');
 });
