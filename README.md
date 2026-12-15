@@ -44,6 +44,8 @@ The authenticated API currently supports:
 - `GET /api/businesses/{business}/reports?period=daily|weekly|monthly&date=YYYY-MM-DD` for tenant-scoped financial summaries and trends.
 - `GET|POST /api/businesses/{business}/team-members` and `PATCH|DELETE /api/businesses/{business}/team-members/{user}` for role-based staff management. Adding a member currently requires an existing TillSync account.
 - `GET /api/businesses/{business}/activity-log` for a tenant-scoped, filterable audit history.
+- `GET /api/businesses/{business}/subscription` for the owner-only subscription and trial status.
+- `POST /api/businesses/{business}/sales/{sale}/void`, `/transactions/{transaction}/void`, and `/expenses/{expense}/void` to append a reasoned, auditable void correction without changing the original record.
 - `GET /api/businesses/{business}/notifications`, `POST /notifications/{notification}/read`, and `POST /notifications/read-all` for tenant-scoped in-app reconciliation alerts.
 
 Requests use Sanctum authentication. Business membership is checked for every business-scoped route. New sales and payment records trigger matching when there is one exact-amount sale within 24 hours of the payment; multiple possible sales go to `review`. Send an `Idempotency-Key` header when retrying payment creation. Reuse of a key with changed request data returns `409 Conflict`. Automated API and matching coverage is in `tests/Feature/FinancialApiTest.php`.

@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\ReconciliationController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\SaleController;
+use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\TeamMemberController;
 use Illuminate\Support\Facades\Route;
 
@@ -48,6 +49,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/daily-closing', [DailyClosingController::class, 'show']);
             Route::post('/daily-closing', [DailyClosingController::class, 'store'])->middleware('business.role:owner,manager,accountant');
             Route::get('/reports', [ReportController::class, 'show']);
+            Route::get('/subscription', [SubscriptionController::class, 'show'])->middleware('business.role:owner');
             Route::get('/activity-log', [AuditLogController::class, 'index']);
             Route::get('/notifications', [NotificationController::class, 'index']);
             Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);

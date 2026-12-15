@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Business extends Model
 {
@@ -43,5 +44,10 @@ class Business extends Model
     public function dailyClosings(): HasMany
     {
         return $this->hasMany(DailyClosing::class);
+    }
+
+    public function subscription(): HasOne
+    {
+        return $this->hasOne(BusinessSubscription::class);
     }
 }

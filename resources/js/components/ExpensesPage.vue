@@ -1,9 +1,11 @@
 <script setup>
 import axios from 'axios';
 import { computed, onMounted, ref, watch } from 'vue';
+import CorrectionForm from './CorrectionForm.vue';
 
 const emit = defineEmits(['open-channels']);
-const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' } });
+const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' }, userRole: { type: String, default: 'cashier' } });
+const canCorrect = computed(() => ['owner', 'manager', 'accountant'].includes(props.userRole));
 const expenseData = ref({ summary: { count: 0, total: 0 }, expenses: [] });
 const channels = ref([]);
 const period = ref('month');
@@ -11,6 +13,8 @@ const loading = ref(false);
 const saving = ref(false);
 const errorMessage = ref('');
 const successMessage = ref('');
+const correctionTarget = ref(null);
+const selectedExpenseId = ref('');
 
 function nairobiDateTime() {
     const parts = new Intl.DateTimeFormat('en-GB', {
@@ -37,6 +41,11 @@ const localTime = value => new Intl.DateTimeFormat('en-KE', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi',
 }).format(new Date(value));
 const categoryName = value => categories.find(category => category.value === value)?.label || value;
+
+function prepareExpenseCorrection() {
+    const expense = expenses.value.find(item => String(item.id) === String(selectedExpenseId.value));
+    if (expense) correctionTarget.value = { id: expense.id, label: `expense: ${expense.description}` };
+}
 
 async function loadExpenses() {
     loading.value = true;
@@ -90,6 +99,9 @@ watch(period, loadExpenses);
         <header class="module-header"><div><div class="eyebrow">CASH & EXPENSES</div><h1>Expenses</h1><p>Record business spending by category and payment channel.</p></div><select v-model="period" class="period-select"><option value="today">Today</option><option value="week">This week</option><option value="month">This month</option></select></header>
         <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadExpenses">Retry</button></div>
         <div v-if="successMessage" class="channel-success" role="status">{{ successMessage }}</div>
+        <section v-if="canCorrect && expenses.some(expense => !expense.correction)" class="panel correction-picker"><label>Correct an incorrectly recorded expense<select v-model="selectedExpenseId"><option value="" disabled>Select an expense</option><option v-for="expense in expenses.filter(item => !item.correction)" :key="expense.id" :value="String(expense.id)">{{ expense.description }} · {{ money(expense.amount) }}</option></select></label><button class="void-record-button" :disabled="!selectedExpenseId" @click="prepareExpenseCorrection">Void expense</button></section>
+        <CorrectionForm v-if="correctionTarget" :business-id="businessId" resource="expenses" :record-id="correctionTarget.id" :record-label="correctionTarget.label" @cancel="correctionTarget = null" @completed="correctionTarget = null; selectedExpenseId = ''; successMessage = 'Expense voided. Its original record remains in history.'; loadExpenses()" />
+        <div v-if="expenses.some(expense => expense.correction)" class="voided-items"><strong>Voided expenses:</strong> <span v-for="expense in expenses.filter(item => item.correction)" :key="expense.id">{{ expense.description }} · {{ expense.correction.reason }}</span></div>
         <section class="expense-summary-grid">
             <article class="metric-card"><div class="metric-top"><span>Expenses recorded</span><span class="metric-icon peach">−</span></div><div class="metric-value">{{ money(summary.total) }}</div><div class="metric-foot"><span>{{ summary.count }} records</span><span>{{ period === 'today' ? 'today' : period === 'week' ? 'this week' : 'this month' }}</span></div></article>
             <article class="metric-card"><div class="metric-top"><span>Active payment channels</span><span class="metric-icon mint">P</span></div><div class="metric-value">{{ channels.length }}</div><div class="metric-foot"><span>Available for expense records</span><button class="inline-link" @click="emit('open-channels')">Manage channels</button></div></article>
@@ -103,7 +115,7 @@ watch(period, loadExpenses);
                     <label>Paid from<select v-model="form.payment_channel_id" required><option value="" disabled>Select a payment channel</option><option v-for="channel in channels" :key="channel.id" :value="String(channel.id)">{{ channel.name }}</option></select></label>
                     <label>Receipt reference <span class="optional-label">Optional</span><input v-model="form.receipt_reference" maxlength="100" placeholder="Receipt or invoice number"></label>
                     <label>Date and time<input v-model="form.incurred_at" type="datetime-local" required></label>
-                    <p class="channel-form-note">Saved expense entries cannot be edited or deleted in this version.</p>
+                    <p class="channel-form-note">Corrections append a reasoned void while preserving the original expense record.</p>
                     <button class="submit-button" type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save expense' }}</button>
                 </form>
                 <div v-else class="channel-list-state">Add a payment channel before recording expenses. <button class="inline-link" @click="emit('open-channels')">Manage channels</button></div>

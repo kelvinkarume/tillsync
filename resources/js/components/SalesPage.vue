@@ -1,13 +1,17 @@
 <script setup>
 import axios from 'axios';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import CorrectionForm from './CorrectionForm.vue';
 
-const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' } });
+const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' }, userRole: { type: String, default: 'cashier' } });
+const canCorrect = computed(() => ['owner', 'manager', 'accountant'].includes(props.userRole));
 const sales = ref([]);
 const loading = ref(false);
 const saving = ref(false);
 const errorMessage = ref('');
 const successMessage = ref('');
+const correctionTarget = ref(null);
+const selectedSaleId = ref('');
 
 function nairobiDateTime() {
     const parts = new Intl.DateTimeFormat('en-GB', {
@@ -25,7 +29,11 @@ const money = value => new Intl.NumberFormat('en-KE', {
 const localTime = value => new Intl.DateTimeFormat('en-KE', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi',
 }).format(new Date(value));
-const matchStatus = sale => sale.financial_transactions?.some(transaction => transaction.status === 'matched') ? 'Matched' : 'Unmatched';
+const matchStatus = sale => sale.correction ? 'Voided' : sale.financial_transactions?.some(transaction => transaction.status === 'matched' && !transaction.correction) ? 'Matched' : 'Unmatched';
+function prepareSaleCorrection() {
+    const sale = sales.value.find(item => String(item.id) === String(selectedSaleId.value));
+    if (sale) correctionTarget.value = { id: sale.id, label: `sale ${sale.reference}` };
+}
 
 async function loadSales() {
     loading.value = true;
@@ -73,6 +81,9 @@ onMounted(loadSales);
         <header class="module-header"><div><div class="eyebrow">SALES RECORDS</div><h1>Sales</h1><p>Record a sale and TillSync will look for a matching payment.</p></div><span class="module-count">{{ sales.length }} recent</span></header>
         <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadSales">Retry</button></div>
         <div v-if="successMessage" class="channel-success" role="status">{{ successMessage }}</div>
+        <section v-if="canCorrect && sales.some(sale => !sale.correction)" class="panel correction-picker"><label>Correct an incorrectly recorded sale<select v-model="selectedSaleId"><option value="" disabled>Select a sale</option><option v-for="sale in sales.filter(item => !item.correction)" :key="sale.id" :value="String(sale.id)">{{ sale.reference }} · {{ money(sale.amount) }}</option></select></label><button class="void-record-button" :disabled="!selectedSaleId" @click="prepareSaleCorrection">Void sale</button></section>
+        <CorrectionForm v-if="correctionTarget" :business-id="businessId" resource="sales" :record-id="correctionTarget.id" :record-label="correctionTarget.label" @cancel="correctionTarget = null" @completed="correctionTarget = null; selectedSaleId = ''; successMessage = 'Sale voided. Its original record remains in history.'; loadSales()" />
+        <div v-if="sales.some(sale => sale.correction)" class="voided-items"><strong>Voided sales:</strong> <span v-for="sale in sales.filter(item => item.correction)" :key="sale.id">{{ sale.reference }} · {{ sale.correction.reason }}</span></div>
         <div class="financial-workspace-grid">
             <section class="panel record-form-panel"><div class="panel-heading"><div><h2>Record a sale</h2><p>Amounts are entered in {{ currency }}.</p></div></div>
                 <form class="record-form" @submit.prevent="saveSale">
@@ -80,7 +91,7 @@ onMounted(loadSales);
                     <label>Amount ({{ currency }})<input v-model="form.amount" type="number" min="1" max="999999999999" step="1" placeholder="0" required></label>
                     <label>Customer name <span class="optional-label">Optional</span><input v-model="form.customer_name" maxlength="160" placeholder="Customer name"></label>
                     <label>Date and time<input v-model="form.sold_at" type="datetime-local" required></label>
-                    <p class="channel-form-note">Use a unique reference for each sale. Saved sales cannot be edited in this version.</p>
+                    <p class="channel-form-note">Use a unique reference for each sale. Corrections append a reasoned void while preserving the original record.</p>
                     <button class="submit-button" type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save sale' }}</button>
                 </form>
             </section>

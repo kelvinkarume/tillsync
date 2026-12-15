@@ -1,16 +1,20 @@
 <script setup>
 import axios from 'axios';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import CorrectionForm from './CorrectionForm.vue';
 
 defineEmits(['open-channels']);
 
-const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' } });
+const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' }, userRole: { type: String, default: 'cashier' } });
+const canCorrect = computed(() => ['owner', 'manager', 'accountant'].includes(props.userRole));
 const transactions = ref([]);
 const channels = ref([]);
 const loading = ref(false);
 const saving = ref(false);
 const errorMessage = ref('');
 const successMessage = ref('');
+const correctionTarget = ref(null);
+const selectedTransactionId = ref('');
 const newIdempotencyKey = () => globalThis.crypto?.randomUUID?.() || `tillsync-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const idempotencyKey = ref(newIdempotencyKey());
 
@@ -30,8 +34,13 @@ const money = value => new Intl.NumberFormat('en-KE', {
 const localTime = value => new Intl.DateTimeFormat('en-KE', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi',
 }).format(new Date(value));
-const statusTone = status => ({ matched: 'green', unmatched: 'amber', review: 'blue', duplicate: 'red' }[status] || 'blue');
+const statusTone = status => ({ matched: 'green', unmatched: 'amber', review: 'blue', duplicate: 'red', voided: 'red' }[status] || 'blue');
 const statusLabel = status => ({ matched: 'Matched', unmatched: 'Unmatched', review: 'Review', duplicate: 'Duplicate' }[status] || status);
+
+function prepareTransactionCorrection() {
+    const transaction = transactions.value.find(item => String(item.id) === String(selectedTransactionId.value));
+    if (transaction) correctionTarget.value = { id: transaction.id, label: `payment ${transaction.transaction_code || transaction.external_id || transaction.id}` };
+}
 
 async function loadTransactions() {
     loading.value = true;
@@ -93,6 +102,9 @@ onMounted(loadTransactions);
         <header class="module-header"><div><div class="eyebrow">PAYMENT RECORDS</div><h1>Transactions</h1><p>Record a payment or review incoming M-Pesa, bank, and cash activity.</p></div><span class="module-count">{{ transactions.length }} recent</span></header>
         <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadTransactions">Retry</button></div>
         <div v-if="successMessage" class="channel-success" role="status">{{ successMessage }}</div>
+        <section v-if="canCorrect && transactions.some(transaction => !transaction.correction)" class="panel correction-picker"><label>Correct an incorrectly recorded payment<select v-model="selectedTransactionId"><option value="" disabled>Select a payment</option><option v-for="transaction in transactions.filter(item => !item.correction)" :key="transaction.id" :value="String(transaction.id)">{{ transaction.transaction_code || transaction.external_id || `Payment ${transaction.id}` }} · {{ money(transaction.amount) }}</option></select></label><button class="void-record-button" :disabled="!selectedTransactionId" @click="prepareTransactionCorrection">Void payment</button></section>
+        <CorrectionForm v-if="correctionTarget" :business-id="businessId" resource="transactions" :record-id="correctionTarget.id" :record-label="correctionTarget.label" @cancel="correctionTarget = null" @completed="correctionTarget = null; selectedTransactionId = ''; successMessage = 'Payment voided. Its original record remains in history.'; loadTransactions()" />
+        <div v-if="transactions.some(transaction => transaction.correction)" class="voided-items"><strong>Voided payments:</strong> <span v-for="transaction in transactions.filter(item => item.correction)" :key="transaction.id">{{ transaction.transaction_code || transaction.external_id }} · {{ transaction.correction.reason }}</span></div>
         <div class="financial-workspace-grid">
             <section class="panel record-form-panel"><div class="panel-heading"><div><h2>Record a payment</h2><p>Duplicate requests are protected with an idempotency key.</p></div></div>
                 <form v-if="channels.length" class="record-form" @submit.prevent="saveTransaction">
@@ -102,14 +114,14 @@ onMounted(loadTransactions);
                     <label>Payer name <span class="optional-label">Optional</span><input v-model="form.payer_name" maxlength="160" placeholder="Customer name"></label>
                     <label>Phone number <span class="optional-label">Optional</span><input v-model="form.payer_phone" maxlength="20" placeholder="2547XXXXXXXX"></label>
                     <label>Date and time<input v-model="form.occurred_at" type="datetime-local" required></label>
-                    <p class="channel-form-note">Saved payments are reconciled against unpaired sales in the same business.</p>
+                    <p class="channel-form-note">Payments match against unpaired sales. Corrections append a reasoned void while preserving the original record.</p>
                     <button class="submit-button" type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save payment' }}</button>
                 </form>
                 <div v-else class="channel-list-state">Add an active payment channel before recording a payment. <button class="inline-link" @click="$emit('open-channels')">Manage channels</button></div>
             </section>
             <section class="panel records-list-panel"><div class="panel-heading"><div><h2>Recent transactions</h2><p>Incoming funds and their reconciliation status</p></div><button class="refresh-button" @click="loadTransactions">Refresh</button></div>
                 <div class="table-scroll"><table><thead><tr><th>CODE</th><th>PAYER</th><th>CHANNEL</th><th>TIME</th><th>AMOUNT</th><th>STATUS</th></tr></thead><tbody>
-                    <tr v-for="transaction in transactions" :key="transaction.id"><td class="code">{{ transaction.transaction_code || transaction.external_id || '—' }}</td><td>{{ transaction.payer_name || '—' }}</td><td>{{ transaction.payment_channel?.name || 'Unassigned' }}</td><td class="time-cell">{{ localTime(transaction.occurred_at) }}</td><td class="amount-cell">{{ money(transaction.amount) }}</td><td><span :class="['status', statusTone(transaction.status)]"><i></i>{{ statusLabel(transaction.status) }}</span><small v-if="transaction.sale" class="matched-sale">Sale {{ transaction.sale.reference }}</small></td></tr>
+                    <tr v-for="transaction in transactions" :key="transaction.id"><td class="code">{{ transaction.transaction_code || transaction.external_id || '—' }}</td><td>{{ transaction.payer_name || '—' }}</td><td>{{ transaction.payment_channel?.name || 'Unassigned' }}</td><td class="time-cell">{{ localTime(transaction.occurred_at) }}</td><td class="amount-cell">{{ money(transaction.amount) }}</td><td><span :class="['status', statusTone(transaction.correction ? 'voided' : transaction.status)]"><i></i>{{ transaction.correction ? 'Voided' : statusLabel(transaction.status) }}</span><small v-if="transaction.sale" class="matched-sale">Sale {{ transaction.sale.reference }}</small></td></tr>
                     <tr v-if="!loading && !transactions.length"><td colspan="6" class="empty-state">No transactions recorded yet.</td></tr>
                     <tr v-if="loading"><td colspan="6" class="empty-state">Loading transactions…</td></tr>
                 </tbody></table></div>

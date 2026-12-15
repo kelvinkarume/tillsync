@@ -13,7 +13,7 @@ class AuditLogController extends Controller
 {
     private const EVENTS = [
         'transaction.auto_matched', 'transaction.flagged_for_review', 'transaction.manually_matched',
-        'expense.recorded', 'daily_closing.recorded', 'team_member.added',
+        'expense.recorded', 'daily_closing.recorded', 'financial_record.voided', 'team_member.added',
         'team_member.role_updated', 'team_member.removed',
     ];
 

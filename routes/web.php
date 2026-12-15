@@ -6,7 +6,7 @@ use App\Http\Controllers\Auth\SessionController;
 use App\Http\Controllers\BusinessSwitchController;
 
 Route::get('/', function () {
-    return auth()->check() ? redirect()->route('dashboard') : redirect()->route('login');
+    return auth()->check() ? redirect()->route('dashboard') : view('landing');
 });
 
 Route::middleware('guest')->group(function () {

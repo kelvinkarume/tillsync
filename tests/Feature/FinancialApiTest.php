@@ -541,6 +541,52 @@ class FinancialApiTest extends TestCase
         $this->getJson("/api/businesses/{$business->id}/notifications")->assertJsonPath('meta.unread_count', 0);
     }
 
+    public function test_financial_records_are_voided_by_immutable_audited_corrections(): void
+    {
+        [$user, $business] = $this->createTenant();
+        Sanctum::actingAs($user);
+        $channel = PaymentChannel::create(['business_id' => $business->id, 'name' => 'Cash', 'type' => 'cash']);
+        $sale = Sale::create(['business_id' => $business->id, 'recorded_by' => $user->id, 'reference' => 'VOID-SALE', 'amount' => 3000, 'currency' => 'KES', 'sold_at' => now($business->timezone)]);
+        $payment = FinancialTransaction::create(['business_id' => $business->id, 'payment_channel_id' => $channel->id, 'sale_id' => $sale->id, 'source' => 'manual', 'external_id' => 'void-payment', 'transaction_code' => 'QBKVOID01', 'amount' => 3000, 'currency' => 'KES', 'status' => 'matched', 'occurred_at' => now($business->timezone)]);
+        $expense = Expense::create(['business_id' => $business->id, 'recorded_by' => $user->id, 'payment_channel_id' => $channel->id, 'category' => 'supplies', 'description' => 'Incorrect stock entry', 'amount' => 600, 'currency' => 'KES', 'incurred_at' => now($business->timezone)]);
+
+        $base = "/api/businesses/{$business->id}";
+        $this->postJson("{$base}/sales/{$sale->id}/void", ['reason' => 'Incorrectly entered sale'])->assertConflict();
+        $this->postJson("{$base}/transactions/{$payment->id}/void", ['reason' => 'Duplicate payment record'])->assertCreated();
+        $this->postJson("{$base}/sales/{$sale->id}/void", ['reason' => 'Incorrectly entered sale'])->assertCreated();
+        $this->postJson("{$base}/expenses/{$expense->id}/void", ['reason' => 'Receipt was entered twice'])->assertCreated();
+        $this->postJson("{$base}/expenses/{$expense->id}/void", ['reason' => 'Try again'])->assertConflict();
+
+        $this->getJson("{$base}/reports?period=daily&date=".now($business->timezone)->toDateString())
+            ->assertOk()
+            ->assertJsonPath('data.summary.sales_total', 0)
+            ->assertJsonPath('data.summary.payments_total', 0)
+            ->assertJsonPath('data.summary.expenses_total', 0);
+        $this->assertDatabaseHas('financial_transactions', ['id' => $payment->id, 'status' => 'matched', 'amount' => 3000]);
+        $this->assertDatabaseCount('financial_corrections', 3);
+        $this->assertDatabaseCount('audit_logs', 3);
+    }
+
+    public function test_subscription_status_is_available_to_owner_only_and_tenant_scoped(): void
+    {
+        [$owner, $business] = $this->createTenant();
+        [, $otherBusiness] = $this->createTenant();
+        $cashier = User::factory()->create();
+        $business->users()->attach($cashier, ['role' => 'cashier']);
+        $otherBusiness->users()->attach($owner, ['role' => 'cashier']);
+
+        Sanctum::actingAs($owner);
+        $this->getJson("/api/businesses/{$business->id}/subscription")
+            ->assertOk()
+            ->assertJsonPath('data.plan.key', 'trial')
+            ->assertJsonPath('data.status', 'trial')
+            ->assertJsonPath('data.paid_plans_configured', false);
+        $this->getJson("/api/businesses/{$otherBusiness->id}/subscription")->assertForbidden();
+
+        Sanctum::actingAs($cashier);
+        $this->getJson("/api/businesses/{$otherBusiness->id}/subscription")->assertForbidden();
+    }
+
     /** @return array{User, Business} */
     private function createTenant(): array
     {

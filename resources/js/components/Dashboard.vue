@@ -10,6 +10,7 @@ import ReportsPage from './ReportsPage.vue';
 import TeamMembersPage from './TeamMembersPage.vue';
 import ActivityLogPage from './ActivityLogPage.vue';
 import NotificationsPage from './NotificationsPage.vue';
+import BillingPage from './BillingPage.vue';
 
 const props = defineProps({
     businessId: { type: [Number, String], required: true },
@@ -93,8 +94,8 @@ const time = value => new Intl.DateTimeFormat('en-KE', {
     hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Nairobi',
 }).format(new Date(value));
 
-const statusTone = status => ({ matched: 'green', unmatched: 'amber', review: 'blue', duplicate: 'red' }[status] || 'blue');
-const statusLabel = status => ({ matched: 'Matched', unmatched: 'Unmatched', review: 'Review', duplicate: 'Duplicate' }[status] || status);
+const statusTone = status => ({ matched: 'green', unmatched: 'amber', review: 'blue', duplicate: 'red', voided: 'red' }[status] || 'blue');
+const statusLabel = status => ({ matched: 'Matched', unmatched: 'Unmatched', review: 'Review', duplicate: 'Duplicate', voided: 'Voided' }[status] || status);
 const channelColor = type => ({
     mpesa_till: '#168b70', mpesa_paybill: '#168b70', cash: '#e8b66e', bank: '#8d83d8', other: '#9aa6a1',
 }[type] || '#9aa6a1');
@@ -279,6 +280,7 @@ watch(period, loadDashboard);
                 <button class="nav-item" :class="{ selected: active === 'Team members' }" @click="navigate('Team members')"><span class="nav-icon">T</span>Team members</button>
                 <button class="nav-item" :class="{ selected: active === 'Activity log' }" @click="navigate('Activity log')"><span class="nav-icon">A</span>Activity log</button>
                 <button class="nav-item" :class="{ selected: active === 'Notifications' }" @click="navigate('Notifications')"><span class="nav-icon">N</span>Notifications<span v-if="notificationCount" class="nav-count">{{ notificationCount }}</span></button>
+                <button v-if="userRole === 'owner'" class="nav-item" :class="{ selected: active === 'Subscription & billing' }" @click="navigate('Subscription & billing')"><span class="nav-icon">$</span>Subscription & billing</button>
                 <button class="nav-item"><span class="nav-icon">*</span>Settings</button>
             </nav>
             <div class="sidebar-bottom">
@@ -339,11 +341,13 @@ watch(period, loadDashboard);
                     v-else-if="active === 'Sales'"
                     :business-id="businessId"
                     :currency="currency"
+                    :user-role="userRole"
                 />
                 <TransactionsPage
                     v-else-if="active === 'Transactions'"
                     :business-id="businessId"
                     :currency="currency"
+                    :user-role="userRole"
                     @open-channels="navigate('Payment channels')"
                 />
                 <ReconciliationPage
@@ -355,6 +359,7 @@ watch(period, loadDashboard);
                     v-else-if="active === 'Cash & expenses'"
                     :business-id="businessId"
                     :currency="currency"
+                    :user-role="userRole"
                     @open-channels="navigate('Payment channels')"
                 />
                 <DailyClosingPage
@@ -381,6 +386,11 @@ watch(period, loadDashboard);
                     :business-id="businessId"
                     @unread-count="notificationCount = $event"
                     @open-reconciliation="navigate('Reconciliation')"
+                />
+                <BillingPage
+                    v-else-if="active === 'Subscription & billing'"
+                    :business-id="businessId"
+                    :business-name="businessName"
                 />
                 <template v-else>
                 <section class="welcome-row">

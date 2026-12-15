@@ -49,6 +49,13 @@ class RegistrationController extends Controller
                 'phone' => $validated['phone'] ?? null,
             ]);
 
+            $business->subscription()->create([
+                'plan_key' => 'trial',
+                'status' => 'trial',
+                'started_at' => now(),
+                'trial_ends_at' => now()->addDays(max(0, (int) config('tillsync.trial_days', 14))),
+            ]);
+
             $business->users()->attach($user, ['role' => 'owner']);
 
             return $user;

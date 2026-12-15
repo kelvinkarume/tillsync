@@ -105,7 +105,7 @@ class DashboardController extends Controller
                 'channel_type' => $transaction->paymentChannel?->type ?? 'other',
                 'amount' => (int) $transaction->amount,
                 'currency' => $transaction->currency,
-                'status' => $transaction->status,
+                'status' => $transaction->correction ? 'voided' : $transaction->status,
                 'is_voided' => $transaction->correction !== null,
                 'occurred_at' => $transaction->occurred_at->timezone($timezone)->toIso8601String(),
             ]);

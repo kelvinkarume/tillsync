@@ -16,7 +16,7 @@ class SaleController extends Controller
     {
         $business = $request->attributes->get('currentBusiness');
 
-        return response()->json($business->sales()->with(['financialTransactions:id,sale_id,status', 'correction'])
+        return response()->json($business->sales()->with(['financialTransactions:id,sale_id,status', 'financialTransactions.correction', 'correction'])
             ->latest('sold_at')->paginate(25));
     }
 

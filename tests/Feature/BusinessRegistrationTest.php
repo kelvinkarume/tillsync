@@ -32,6 +32,8 @@ class BusinessRegistrationTest extends TestCase
         $this->assertSame('Karibu Stores', $user->businesses()->firstOrFail()->name);
         $this->assertSame('owner', $user->businesses()->firstOrFail()->pivot->role);
         $this->assertSame('KES', $user->businesses()->firstOrFail()->currency);
+        $this->assertSame('trial', $user->businesses()->firstOrFail()->subscription->status);
+        $this->assertNotNull($user->businesses()->firstOrFail()->subscription->trial_ends_at);
     }
 
     public function test_invalid_registration_does_not_create_an_account_or_business(): void
