@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
+use Throwable;
 
 class RegistrationController extends Controller
 {
@@ -66,6 +67,11 @@ class RegistrationController extends Controller
         auth()->login($user);
         $request->session()->regenerate();
         $request->session()->put('active_business_id', $user->businesses()->value('businesses.id'));
+        try {
+            $user->sendEmailVerificationNotification();
+        } catch (Throwable $exception) {
+            report($exception);
+        }
 
         return redirect()->route('dashboard');
     }

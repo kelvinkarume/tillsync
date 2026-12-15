@@ -37,7 +37,7 @@ class NotificationController extends Controller
         ]);
     }
 
-    public function markRead(Request $request, string $notification): JsonResponse
+    public function markRead(Request $request, string $businessId, string $notification): JsonResponse
     {
         /** @var Business $business */
         $business = $request->attributes->get('currentBusiness');

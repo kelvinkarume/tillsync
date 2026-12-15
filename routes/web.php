@@ -1,6 +1,8 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Illuminate\Foundation\Auth\EmailVerificationRequest;
+use Illuminate\Http\Request;
 use App\Http\Controllers\Auth\RegistrationController;
 use App\Http\Controllers\Auth\SessionController;
 use App\Http\Controllers\Auth\PasswordResetController;
@@ -43,6 +45,30 @@ Route::middleware('guest')->group(function () {
     Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:5,1')->name('password.update');
 });
 
+Route::get('/email/verify', function (Request $request) {
+    return $request->user()->hasVerifiedEmail()
+        ? redirect()->intended(route('dashboard'))
+        : response()->view('auth.verify-email');
+})->middleware('auth')->name('verification.notice');
+
+Route::get('/email/verify/{id}/{hash}', function (EmailVerificationRequest $request) {
+    $request->fulfill();
+
+    return redirect()->intended(route('dashboard'))->with('status', 'Email address verified.');
+})->middleware(['auth', 'signed', 'throttle:6,1'])->name('verification.verify');
+
+Route::post('/email/verification-notification', function (Request $request) {
+    try {
+        $request->user()->sendEmailVerificationNotification();
+    } catch (Throwable $exception) {
+        report($exception);
+
+        return back()->withErrors(['email' => 'We could not send the verification email. Please try again later.']);
+    }
+
+    return back()->with('status', 'A new verification email has been sent.');
+})->middleware(['auth', 'throttle:6,1'])->name('verification.send');
+
 Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth')->name('logout');
 Route::post('/business/active', BusinessSwitchController::class)->middleware('auth')->name('business.switch');
 Route::get('/invitations/{token}', [TeamInvitationAcceptanceController::class, 'show'])->name('invitations.show');
@@ -52,5 +78,5 @@ Route::get('/dashboard', fn (\Illuminate\Http\Request $request) => view('welcome
     'business' => $request->attributes->get('currentBusiness'),
     'user' => $request->user(),
 ]))
-    ->middleware(['auth', 'business.member'])
+    ->middleware(['auth', 'verified', 'business.member'])
     ->name('dashboard');

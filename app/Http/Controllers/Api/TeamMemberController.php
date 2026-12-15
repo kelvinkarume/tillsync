@@ -59,7 +59,7 @@ class TeamMemberController extends Controller
         ]], 201);
     }
 
-    public function update(Request $request, User $user): JsonResponse
+    public function update(Request $request, string $businessId, User $user): JsonResponse
     {
         /** @var Business $business */
         $business = $request->attributes->get('currentBusiness');
@@ -83,7 +83,7 @@ class TeamMemberController extends Controller
         return response()->json(['data' => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'role' => $validated['role']]]);
     }
 
-    public function destroy(Request $request, User $user): JsonResponse
+    public function destroy(Request $request, string $businessId, User $user): JsonResponse
     {
         /** @var Business $business */
         $business = $request->attributes->get('currentBusiness');

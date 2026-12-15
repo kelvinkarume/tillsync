@@ -10,7 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Rule;
+use Illuminate\Validation\Rule;
 
 class ExpenseController extends Controller
 {
@@ -41,7 +41,13 @@ class ExpenseController extends Controller
                 'period' => $period,
                 'currency' => $business->currency,
                 'summary' => ['count' => (int) $summary->expense_count, 'total' => (int) $summary->expense_total],
-                'expenses' => $expenses,
+                'expenses' => $expenses->items(),
+                'pagination' => [
+                    'current_page' => $expenses->currentPage(),
+                    'last_page' => $expenses->lastPage(),
+                    'per_page' => $expenses->perPage(),
+                    'total' => $expenses->total(),
+                ],
             ],
         ]);
     }
@@ -64,14 +70,17 @@ class ExpenseController extends Controller
         ]);
 
         $expense = DB::transaction(function () use ($request, $business, $validated) {
-            $expense = $business->expenses()->create([
+            $lockedBusiness = Business::query()->whereKey($business->id)->lockForUpdate()->firstOrFail();
+            $paymentChannel = $lockedBusiness->paymentChannels()->whereKey($validated['payment_channel_id'])->lockForUpdate()->firstOrFail();
+            abort_unless($paymentChannel->is_active, 409, 'This payment channel was disabled. Choose an active channel and try again.');
+            $expense = $lockedBusiness->expenses()->create([
                 ...$validated,
                 'recorded_by' => $request->user()->id,
-                'currency' => $business->currency,
+                'currency' => $lockedBusiness->currency,
             ]);
 
             AuditLog::create([
-                'business_id' => $business->id,
+                'business_id' => $lockedBusiness->id,
                 'actor_id' => $request->user()->id,
                 'event' => 'expense.recorded',
                 'subject_type' => $expense::class,

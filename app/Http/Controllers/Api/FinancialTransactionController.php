@@ -10,7 +10,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Rule;
+use Illuminate\Validation\Rule;
 
 class FinancialTransactionController extends Controller
 {
@@ -52,8 +52,14 @@ class FinancialTransactionController extends Controller
         $requestHash = hash('sha256', json_encode($validated, JSON_THROW_ON_ERROR));
 
         $outcome = DB::transaction(function () use ($business, $validated, $idempotencyKey, $requestHash) {
+            $lockedBusiness = Business::query()->whereKey($business->id)->lockForUpdate()->firstOrFail();
+            if (! empty($validated['payment_channel_id'])) {
+                $channel = $lockedBusiness->paymentChannels()->whereKey($validated['payment_channel_id'])->lockForUpdate()->firstOrFail();
+                abort_unless($channel->is_active, 409, 'This payment channel was disabled. Choose an active channel and try again.');
+            }
+
             if ($idempotencyKey !== null) {
-                $existing = $business->financialTransactions()
+                $existing = $lockedBusiness->financialTransactions()
                     ->where('source', 'api')
                     ->where('external_id', $idempotencyKey)
                     ->lockForUpdate()
@@ -66,17 +72,17 @@ class FinancialTransactionController extends Controller
                 }
             }
 
-            if (! empty($validated['transaction_code']) && $business->financialTransactions()
+            if (! empty($validated['transaction_code']) && $lockedBusiness->financialTransactions()
                 ->where('transaction_code', $validated['transaction_code'])->exists()) {
                 abort(409, 'A transaction with this code already exists for the business.');
             }
 
-            $transaction = $business->financialTransactions()->create([
+            $transaction = $lockedBusiness->financialTransactions()->create([
                 ...$validated,
                 'source' => 'api',
                 'external_id' => $idempotencyKey,
                 'idempotency_hash' => $idempotencyKey === null ? null : $requestHash,
-                'currency' => $business->currency,
+                'currency' => $lockedBusiness->currency,
                 'status' => 'unmatched',
             ]);
 

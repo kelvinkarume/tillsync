@@ -94,7 +94,7 @@ class TeamInvitationController extends Controller
         ]], 201);
     }
 
-    public function destroy(Request $request, BusinessInvitation $invitation): JsonResponse
+    public function destroy(Request $request, string $businessId, BusinessInvitation $invitation): JsonResponse
     {
         /** @var Business $business */
         $business = $request->attributes->get('currentBusiness');

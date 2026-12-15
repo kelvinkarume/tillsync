@@ -30,12 +30,21 @@ class BusinessSettingsController extends Controller
             'phone' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],
             'currency' => ['required', 'string', Rule::in(self::CURRENCIES)],
-            'timezone' => ['required', 'string', Rule::in(timezone_identifiers_list())],
+            'timezone' => ['required', Rule::in(['Africa/Nairobi'])],
         ]);
 
         DB::transaction(function () use ($business, $request, $validated): void {
             $locked = Business::query()->whereKey($business->id)->lockForUpdate()->firstOrFail();
             $before = $locked->only(['phone', 'email', 'currency', 'timezone']);
+            if ($before['currency'] !== $validated['currency']) {
+                $hasFinancialHistory = $locked->sales()->exists()
+                    || $locked->financialTransactions()->exists()
+                    || $locked->expenses()->exists()
+                    || $locked->dailyClosings()->exists();
+                $hasMpesaChannel = $locked->paymentChannels()->whereIn('type', ['mpesa_till', 'mpesa_paybill'])->exists();
+
+                abort_if($hasFinancialHistory || $hasMpesaChannel, 409, 'Currency cannot be changed after financial activity or an M-Pesa channel has been configured.');
+            }
             $locked->update($validated);
             $after = $locked->only(['phone', 'email', 'currency', 'timezone']);
 

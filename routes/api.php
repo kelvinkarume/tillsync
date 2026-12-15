@@ -26,7 +26,8 @@ Route::post('/daraja/c2b/{channel}/{signature}/{kind}', DarajaCallbackController
     ->middleware('throttle:600,1')
     ->name('daraja.c2b.callback');
 
-Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
+Route::middleware(['auth:sanctum', 'verified', 'throttle:api'])->group(function () {
+    Route::get('/businesses/{business}/subscription', [SubscriptionController::class, 'show'])->middleware('business.owner');
     Route::get('/businesses', [BusinessController::class, 'index']);
 
     Route::prefix('/businesses/{business}')
@@ -53,7 +54,6 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
             Route::get('/daily-closing', [DailyClosingController::class, 'show']);
             Route::post('/daily-closing', [DailyClosingController::class, 'store'])->middleware(['business.role:owner,manager,accountant', 'throttle:financial-write']);
             Route::get('/reports', [ReportController::class, 'show']);
-            Route::get('/subscription', [SubscriptionController::class, 'show'])->middleware('business.role:owner');
             Route::get('/activity-log', [AuditLogController::class, 'index']);
             Route::get('/notifications', [NotificationController::class, 'index']);
             Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->middleware('throttle:financial-write');

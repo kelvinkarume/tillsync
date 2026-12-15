@@ -8,7 +8,8 @@ use App\Services\ReconciliationService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Rule;
+use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
 
 class SaleController extends Controller
 {
@@ -34,13 +35,17 @@ class SaleController extends Controller
             'sold_at' => ['required', 'date', 'before_or_equal:now'],
         ]);
 
-        $sale = $business->sales()->create([
-            ...$validated,
-            'recorded_by' => $request->user()->id,
-            'currency' => $business->currency,
-        ]);
-        $reconciliation->reconcile($business);
-        $sale->load('financialTransactions:id,sale_id,status');
+        $sale = DB::transaction(function () use ($business, $validated, $request, $reconciliation) {
+            $lockedBusiness = Business::query()->whereKey($business->id)->lockForUpdate()->firstOrFail();
+            $sale = $lockedBusiness->sales()->create([
+                ...$validated,
+                'recorded_by' => $request->user()->id,
+                'currency' => $lockedBusiness->currency,
+            ]);
+            $reconciliation->reconcile($lockedBusiness);
+
+            return $sale->load('financialTransactions:id,sale_id,status');
+        });
 
         return response()->json(['data' => $sale], 201);
     }

@@ -353,9 +353,9 @@ watch(period, loadDashboard);
                             <label>Contact phone<input v-model="settings.phone" type="tel" maxlength="20" placeholder="e.g. +254 700 000 000"></label>
                             <label>Business email<input v-model="settings.email" type="email" maxlength="255" placeholder="accounts@example.co.ke"></label>
                             <label>Display currency<select v-model="settings.currency" required><option v-for="code in ['KES', 'USD', 'EUR', 'GBP', 'TZS', 'UGX', 'RWF', 'ZAR']" :key="code" :value="code">{{ code }}</option></select></label>
-                            <label>Business timezone<select v-model="settings.timezone" required><option v-if="!['Africa/Nairobi', 'Africa/Dar_es_Salaam', 'Africa/Kampala', 'Africa/Kigali', 'Africa/Johannesburg', 'UTC'].includes(settings.timezone)" :value="settings.timezone">{{ settings.timezone }}</option><option value="Africa/Nairobi">East Africa — Nairobi</option><option value="Africa/Dar_es_Salaam">East Africa — Dar es Salaam</option><option value="Africa/Kampala">East Africa — Kampala</option><option value="Africa/Kigali">East Africa — Kigali</option><option value="Africa/Johannesburg">South Africa — Johannesburg</option><option value="UTC">UTC</option></select></label>
+                            <label>Business timezone<input type="text" value="East Africa — Nairobi" disabled><input v-model="settings.timezone" type="hidden"></label>
                         </div>
-                        <p class="channel-form-note">Currency changes affect future display and entries. Existing financial records retain their recorded currency.</p>
+                        <p class="channel-form-note">Currency can only change before financial activity or an M-Pesa channel is configured. M-Pesa receipts are denominated in KES.</p>
                         <button class="submit-button" type="submit" :disabled="settingsSaving">{{ settingsSaving ? 'Saving…' : 'Save settings' }}</button>
                     </form>
                 </template>

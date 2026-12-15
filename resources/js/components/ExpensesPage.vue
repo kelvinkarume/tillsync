@@ -62,9 +62,9 @@ async function loadExpenses() {
             axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels`),
         ]);
         const payload = expenseResponse.data.data;
-        expenseData.value = { ...payload, expenses: payload.expenses.data };
-        expensePagination.value = payload.expenses;
-        page.value = payload.expenses.current_page;
+        expenseData.value = payload;
+        expensePagination.value = payload.pagination;
+        page.value = payload.pagination.current_page;
         channels.value = channelResponse.data.data.filter(channel => channel.is_active);
     } catch {
         errorMessage.value = 'Could not load expenses and payment channels. Please try again.';

@@ -9,7 +9,8 @@ use App\Services\DarajaCallbackUrl;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Rule;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class PaymentChannelController extends Controller
 {
@@ -41,7 +42,14 @@ class PaymentChannelController extends Controller
             ],
         ]);
 
-        $channel = $business->paymentChannels()->create([...$validated, 'is_active' => true]);
+        $channel = DB::transaction(function () use ($business, $validated) {
+            $lockedBusiness = Business::query()->whereKey($business->id)->lockForUpdate()->firstOrFail();
+            if (str_starts_with($validated['type'], 'mpesa_') && $lockedBusiness->currency !== 'KES') {
+                abort(422, 'M-Pesa channels require KES as the business currency.');
+            }
+
+            return $lockedBusiness->paymentChannels()->create([...$validated, 'is_active' => true]);
+        });
 
         return response()->json(['data' => $channel->loadCount('financialTransactions')], 201);
     }
@@ -50,47 +58,52 @@ class PaymentChannelController extends Controller
     {
         /** @var Business $currentBusiness */
         $currentBusiness = $request->attributes->get('currentBusiness');
-        /** @var PaymentChannel $paymentChannel */
-        $paymentChannel = $currentBusiness->paymentChannels()->whereKey($channel)->firstOrFail();
-        $type = $request->input('type', $paymentChannel->type);
+        $channelData = DB::transaction(function () use ($request, $currentBusiness, $channel) {
+            $lockedBusiness = Business::query()->whereKey($currentBusiness->id)->lockForUpdate()->firstOrFail();
+            $paymentChannel = $lockedBusiness->paymentChannels()->whereKey($channel)->lockForUpdate()->firstOrFail();
+            $type = $request->input('type', $paymentChannel->type);
 
-        $validated = $request->validate([
-            'name' => [
-                'sometimes', 'required', 'string', 'max:120',
-                Rule::unique('payment_channels', 'name')->ignore($paymentChannel->id)->where(fn (Builder $query) => $query->where('business_id', $currentBusiness->id)),
-            ],
-            'type' => ['sometimes', 'required', Rule::in(['mpesa_till', 'mpesa_paybill', 'bank', 'cash'])],
-            'account_reference' => [
-                'sometimes', 'required_if:type,mpesa_till,mpesa_paybill', 'nullable', 'string', 'max:100',
-                Rule::unique('payment_channels', 'account_reference')->ignore($paymentChannel->id)->where(fn (Builder $query) => $query
-                    ->where('business_id', $currentBusiness->id)->where('type', $type)),
-            ],
-            'is_active' => ['sometimes', 'required', 'boolean'],
-        ]);
+            $validated = $request->validate([
+                'name' => [
+                    'sometimes', 'required', 'string', 'max:120',
+                    Rule::unique('payment_channels', 'name')->ignore($paymentChannel->id)->where(fn (Builder $query) => $query->where('business_id', $lockedBusiness->id)),
+                ],
+                'type' => ['sometimes', 'required', Rule::in(['mpesa_till', 'mpesa_paybill', 'bank', 'cash'])],
+                'account_reference' => [
+                    'sometimes', 'required_if:type,mpesa_till,mpesa_paybill', 'nullable', 'string', 'max:100',
+                    Rule::unique('payment_channels', 'account_reference')->ignore($paymentChannel->id)->where(fn (Builder $query) => $query
+                        ->where('business_id', $lockedBusiness->id)->where('type', $type)),
+                ],
+                'is_active' => ['sometimes', 'required', 'boolean'],
+            ]);
 
-        if (isset($validated['type']) && $validated['type'] !== $paymentChannel->type && $paymentChannel->financialTransactions()->exists()) {
-            return response()->json(['message' => 'A channel with transaction history cannot change type.'], 409);
-        }
-
-        $effectiveReference = $validated['account_reference'] ?? $paymentChannel->account_reference;
-        if (isset($validated['type']) && $validated['type'] !== $paymentChannel->type && $effectiveReference !== null) {
-            $referenceIsUsed = $currentBusiness->paymentChannels()
-                ->where('type', $validated['type'])
-                ->where('account_reference', $effectiveReference)
-                ->where('payment_channels.id', '<>', $paymentChannel->id)
-                ->exists();
-
-            if ($referenceIsUsed) {
-                return response()->json([
-                    'message' => 'This account reference is already configured for that channel type.',
-                    'errors' => ['account_reference' => ['Choose a different account reference.']],
-                ], 422);
+            if (str_starts_with($validated['type'] ?? $paymentChannel->type, 'mpesa_') && $lockedBusiness->currency !== 'KES') {
+                abort(422, 'M-Pesa channels require KES as the business currency.');
             }
-        }
 
-        $paymentChannel->update($validated);
+            if (isset($validated['type']) && $validated['type'] !== $paymentChannel->type && $paymentChannel->financialTransactions()->exists()) {
+                abort(409, 'A channel with transaction history cannot change type.');
+            }
 
-        return response()->json(['data' => $paymentChannel->refresh()->loadCount('financialTransactions')]);
+            $effectiveReference = $validated['account_reference'] ?? $paymentChannel->account_reference;
+            if (isset($validated['type']) && $validated['type'] !== $paymentChannel->type && $effectiveReference !== null) {
+                $referenceIsUsed = $lockedBusiness->paymentChannels()
+                    ->where('type', $validated['type'])
+                    ->where('account_reference', $effectiveReference)
+                    ->where('payment_channels.id', '<>', $paymentChannel->id)
+                    ->exists();
+
+                if ($referenceIsUsed) {
+                    abort(422, 'This account reference is already configured for that channel type.');
+                }
+            }
+
+            $paymentChannel->update($validated);
+
+            return $paymentChannel->refresh()->loadCount('financialTransactions');
+        });
+
+        return response()->json(['data' => $channelData]);
     }
 
     public function darajaCallbackUrls(Request $request, string $business, string $channel, DarajaCallbackUrl $callbackUrls): JsonResponse
