@@ -14,7 +14,7 @@ class AuditLogController extends Controller
     private const EVENTS = [
         'transaction.auto_matched', 'transaction.flagged_for_review', 'transaction.manually_matched',
         'expense.recorded', 'daily_closing.recorded', 'financial_record.voided', 'team_member.added',
-        'team_member.role_updated', 'team_member.removed',
+        'team_member.role_updated', 'team_member.removed', 'team_invitation.sent', 'team_invitation.revoked', 'team_invitation.accepted',
     ];
 
     public function index(Request $request): JsonResponse

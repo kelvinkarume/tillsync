@@ -38,6 +38,11 @@ class SessionController extends Controller
 
         $request->session()->put('active_business_id', $businessId);
 
+        $invitationToken = $request->input('invitation');
+        if (is_string($invitationToken) && preg_match('/^[A-Za-z0-9]{64}$/', $invitationToken)) {
+            return redirect()->route('invitations.show', ['token' => $invitationToken]);
+        }
+
         return redirect()->intended(route('dashboard'));
     }
 

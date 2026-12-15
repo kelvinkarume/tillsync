@@ -13,7 +13,26 @@ const summary = computed(() => report.value.summary || {});
 const trend = computed(() => report.value.trend || []);
 const channels = computed(() => report.value.channels || []);
 const label = computed(() => ({ daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' }[period.value]));
+const chartMaximum = computed(() => Math.max(1, ...trend.value.flatMap(point => [Number(point.sales), Number(point.payments), Number(point.expenses)])));
+const channelTotal = computed(() => channels.value.reduce((sum, channel) => sum + Number(channel.amount), 0));
+const channelPalette = ['#17856b', '#8d82c8', '#e0a64d', '#4d93b8', '#d27665', '#80a66a', '#bd76a1', '#82928b'];
+const channelSlices = computed(() => channels.value.map((channel, index) => ({
+    ...channel,
+    color: channelPalette[index % channelPalette.length],
+    percentage: channelTotal.value ? Number(channel.amount) / channelTotal.value * 100 : 0,
+})));
+const channelPie = computed(() => {
+    if (!channelSlices.value.length || !channelTotal.value) return 'conic-gradient(#e9efec 0 100%)';
+    let cursor = 0;
+    const segments = channelSlices.value.map(channel => {
+        const start = cursor;
+        cursor += channel.percentage;
+        return `${channel.color} ${start}% ${cursor}%`;
+    });
+    return `conic-gradient(${segments.join(', ')})`;
+});
 const money = value => new Intl.NumberFormat('en-KE', { style: 'currency', currency: props.currency, maximumFractionDigits: 0 }).format(Number(value || 0));
+const barHeight = value => `${Number(value) > 0 ? Math.max(3, Number(value) / chartMaximum.value * 145) : 0}px`;
 const rangeLabel = computed(() => report.value.range?.from === report.value.range?.to
     ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'long', timeZone: 'Africa/Nairobi' }).format(new Date(`${report.value.range.from}T12:00:00`))
     : `${report.value.range?.from || ''} to ${report.value.range?.to || ''}`);
@@ -44,6 +63,26 @@ watch([period, date], loadReport);
             <article class="metric-card"><div class="metric-top"><span>Payments received</span><span class="metric-icon mint">P</span></div><div class="metric-value">{{ money(summary.payments_total) }}</div><div class="metric-foot"><span>{{ summary.payments_count || 0 }} transactions</span><span>{{ summary.attention_count || 0 }} need review</span></div></article>
             <article class="metric-card"><div class="metric-top"><span>Expenses</span><span class="metric-icon peach">−</span></div><div class="metric-value">{{ money(summary.expenses_total) }}</div><div class="metric-foot"><span>{{ summary.expenses_count || 0 }} records</span></div></article>
             <article class="metric-card"><div class="metric-top"><span>Payments less expenses</span><span class="metric-icon mint">=</span></div><div class="metric-value">{{ money(summary.net_after_expenses) }}</div><div class="metric-foot"><span>{{ Number(summary.reconciliation_rate || 0).toFixed(1) }}% matched</span></div></article>
+        </section>
+        <section class="report-charts-grid">
+            <article class="panel report-bar-panel">
+                <div class="panel-heading"><div><h2>Activity comparison</h2><p>{{ period === 'daily' ? 'Hourly totals' : 'Totals by day' }} for {{ currency }}</p></div></div>
+                <div class="report-chart-legend"><span><i class="legend-sales"></i>Sales</span><span><i class="legend-payments"></i>Payments</span><span><i class="legend-expenses"></i>Expenses</span></div>
+                <div v-if="trend.length" class="bar-chart-scroll"><div :class="['report-bar-chart', `bar-chart-${period}`]" role="img" :aria-label="`${label} bar chart comparing sales, payments, and expenses`">
+                    <div v-for="point in trend" :key="point.label" class="report-bar-group" :title="`${point.label}: sales ${money(point.sales)}, payments ${money(point.payments)}, expenses ${money(point.expenses)}`">
+                        <div class="report-bar-set"><span class="report-bar bar-sales" :style="{ height: barHeight(point.sales) }"></span><span class="report-bar bar-payments" :style="{ height: barHeight(point.payments) }"></span><span class="report-bar bar-expenses" :style="{ height: barHeight(point.expenses) }"></span></div>
+                        <small>{{ point.label }}</small>
+                    </div>
+                </div></div><div v-else class="channel-list-state">No activity to chart in this period.</div>
+            </article>
+            <article class="panel report-pie-panel">
+                <div class="panel-heading"><div><h2>Payments by channel</h2><p>Share of received payments</p></div></div>
+                <div class="payment-pie-layout"><div class="payment-pie" :style="{ background: channelPie }" role="img" :aria-label="`Payment channel pie chart totaling ${money(channelTotal)}`"></div>
+                    <div v-if="channelSlices.length" class="pie-legend"><div v-for="channel in channelSlices" :key="channel.name" class="pie-legend-row"><i :style="{ background: channel.color }"></i><span>{{ channel.name }}</span><strong>{{ channel.percentage.toFixed(1) }}%</strong></div></div>
+                    <div v-else class="channel-list-state pie-empty">No payments recorded in this period.</div>
+                </div>
+                <div class="pie-total"><span>Total payments</span><strong>{{ money(channelTotal) }}</strong></div>
+            </article>
         </section>
         <section class="report-detail-grid">
             <article class="panel report-trend-panel"><div class="panel-heading"><div><h2>{{ period === 'daily' ? 'Hourly activity' : 'Activity by day' }}</h2><p>Sales, incoming payments, and expenses in {{ currency }}</p></div><span v-if="loading" class="report-loading">Updating…</span></div>

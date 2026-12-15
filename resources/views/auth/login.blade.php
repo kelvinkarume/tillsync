@@ -10,15 +10,18 @@
 <body>
     <main class="card">
         <div class="brand"><b>t</b>TillSync<span style="color:#1ba385">.</span></div>
+        @if (session('status'))<div style="margin-bottom:14px;padding:10px 12px;border-radius:7px;background:#eff7f3;color:#4f7565;font-size:10px;line-height:1.5" role="status">{{ session('status') }}</div>@endif
         <div class="eyebrow">WELCOME BACK</div>
         <h1>Sign in to TillSync</h1>
         <p class="sub">Your business finances, all in one place.</p>
         @if ($errors->any())<div class="alert">{{ $errors->first() }}</div>@endif
         <form method="post" action="{{ route('login.store') }}">
             @csrf
+            @if (request('invitation'))<input type="hidden" name="invitation" value="{{ request('invitation') }}">@endif
             <div class="field"><label for="email">Email address</label><input id="email" type="email" name="email" value="{{ old('email') }}" autocomplete="email" required autofocus></div>
             <div class="field"><label for="password">Password</label><input id="password" type="password" name="password" autocomplete="current-password" required></div>
             <label class="remember"><input type="checkbox" name="remember" value="1"> Keep me signed in</label>
+            <p style="text-align:right;margin:-10px 0 17px;font-size:10px"><a style="color:#167b65;text-decoration:none;font-weight:650" href="{{ route('password.request') }}">Forgot password?</a></p>
             <button class="submit" type="submit">Sign in</button>
         </form>
         <p class="switch">New to TillSync? <a href="{{ route('register') }}">Create an account</a></p>

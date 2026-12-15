@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\SaleController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\TeamMemberController;
+use App\Http\Controllers\Api\TeamInvitationController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/daraja/c2b/{channel}/{signature}/{kind}', DarajaCallbackController::class)
@@ -58,6 +59,9 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/team-members', [TeamMemberController::class, 'store'])->middleware('business.role:owner,manager');
             Route::patch('/team-members/{user}', [TeamMemberController::class, 'update'])->middleware('business.role:owner,manager');
             Route::delete('/team-members/{user}', [TeamMemberController::class, 'destroy'])->middleware('business.role:owner,manager');
+            Route::get('/team-invitations', [TeamInvitationController::class, 'index'])->middleware('business.role:owner,manager');
+            Route::post('/team-invitations', [TeamInvitationController::class, 'store'])->middleware('business.role:owner,manager');
+            Route::delete('/team-invitations/{invitation}', [TeamInvitationController::class, 'destroy'])->middleware('business.role:owner,manager');
             Route::post('/transactions/{transaction}/match', [ReconciliationController::class, 'match'])->middleware('business.role:owner,manager,accountant');
         });
 });

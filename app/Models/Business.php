@@ -50,4 +50,9 @@ class Business extends Model
     {
         return $this->hasOne(BusinessSubscription::class);
     }
+
+    public function invitations(): HasMany
+    {
+        return $this->hasMany(BusinessInvitation::class);
+    }
 }
