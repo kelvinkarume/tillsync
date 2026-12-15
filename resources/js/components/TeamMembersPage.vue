@@ -1,6 +1,8 @@
 <script setup>
 import axios from 'axios';
 import { onMounted, ref } from 'vue';
+import { computed } from 'vue';
+import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true }, userRole: { type: String, required: true } });
 const members = ref([]);
@@ -14,6 +16,8 @@ const errorMessage = ref('');
 const successMessage = ref('');
 const canManage = ['owner', 'manager'].includes(props.userRole);
 const roleNames = { owner: 'Owner', manager: 'Manager', accountant: 'Accountant', cashier: 'Cashier' };
+const teamRoleChart = computed(() => ['owner', 'manager', 'accountant', 'cashier'].map(role => ({ label: roleNames[role], value: members.value.filter(member => member.role === role).length })).filter(item => item.value));
+const invitationChart = computed(() => [{ label: 'Accepted members', value: members.value.length }, { label: 'Pending invitations', value: invitations.value.length }].filter(item => item.value));
 
 async function loadMembers() {
     loading.value = true;
@@ -107,6 +111,7 @@ onMounted(loadMembers);
         <header class="module-header"><div><div class="eyebrow">BUSINESS ACCESS</div><h1>Team members</h1><p>Manage who can access this business and what their role allows.</p></div><span class="module-count">{{ members.length }} members</span></header>
         <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadMembers">Retry</button></div>
         <div v-if="successMessage" class="channel-success" role="status">{{ successMessage }}</div>
+        <ModuleDataCharts title="Team access by role" description="Active business members and pending invitations" :bars="teamRoleChart" :slices="invitationChart" />
         <section class="team-layout">
             <article v-if="canManage" class="panel team-add-panel"><div class="panel-heading"><div><h2>Invite a team member</h2><p>We’ll email them a secure, single use link.</p></div></div>
                 <form class="team-add-form" @submit.prevent="addMember"><label>Email address<input v-model="email" type="email" maxlength="255" placeholder="person@example.com" required></label><label>Role<select v-model="role" required><option value="cashier">Cashier</option><option value="accountant">Accountant</option><option v-if="userRole === 'owner'" value="manager">Manager</option></select></label><button class="submit-button" :disabled="saving">{{ saving ? 'Sending…' : 'Send invitation' }}</button></form>

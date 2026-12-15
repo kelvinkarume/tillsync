@@ -11,6 +11,7 @@ import TeamMembersPage from './TeamMembersPage.vue';
 import ActivityLogPage from './ActivityLogPage.vue';
 import NotificationsPage from './NotificationsPage.vue';
 import BillingPage from './BillingPage.vue';
+import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({
     businessId: { type: [Number, String], required: true },
@@ -57,6 +58,8 @@ const nav = [
 const channelTypeLabels = {
     mpesa_till: 'M-Pesa Till', mpesa_paybill: 'M-Pesa Paybill', bank: 'Bank transfer', cash: 'Cash',
 };
+const channelTypeChart = computed(() => ['mpesa_till', 'mpesa_paybill', 'bank', 'cash'].map(type => ({ label: channelTypeLabels[type], value: paymentChannels.value.filter(channel => channel.type === type).length })).filter(item => item.value));
+const channelStateChart = computed(() => [{ label: 'Active', value: paymentChannels.value.filter(channel => channel.is_active).length }, { label: 'Disabled', value: paymentChannels.value.filter(channel => !channel.is_active).length }].filter(item => item.value));
 
 const money = value => new Intl.NumberFormat('en-KE', {
     style: 'currency', currency: currency.value, maximumFractionDigits: 0,
@@ -302,6 +305,7 @@ watch(period, loadDashboard);
                     <section class="welcome-row channel-welcome"><div><div class="eyebrow">BUSINESS SETTINGS</div><h1>Payment channels</h1><p>Manage the ways money reaches your business.</p></div><button class="outline-button" @click="navigate('Overview')">Back to overview</button></section>
                     <div v-if="channelError" class="dashboard-error" role="alert"><span>{{ channelError }}</span><button @click="loadPaymentChannels">Retry</button></div>
                     <div v-if="channelSuccess" class="channel-success" role="status">{{ channelSuccess }}</div>
+                            <ModuleDataCharts title="Payment channels by type" description="Configured channels for this business" :bars="channelTypeChart" :slices="channelStateChart" />
                     <section class="channel-management-grid">
                         <article class="panel channel-form-panel">
                             <div class="panel-heading"><div><h2>Add a payment channel</h2><p>Connect a Till, Paybill, bank, or cash drawer.</p></div></div>

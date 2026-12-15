@@ -1,6 +1,8 @@
 <script setup>
 import axios from 'axios';
 import { onMounted, ref } from 'vue';
+import { computed } from 'vue';
+import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' } });
 const queue = ref([]);
@@ -12,6 +14,8 @@ const running = ref(false);
 const errorMessage = ref('');
 const successMessage = ref('');
 const matchingTransactionId = ref(null);
+const queueStatusChart = computed(() => ['unmatched', 'review'].map(status => ({ label: status === 'review' ? 'Needs review' : 'Unmatched', value: queue.value.filter(item => item.status === status).reduce((sum, item) => sum + Number(item.amount || 0), 0) })).filter(item => item.value));
+const queueChannelChart = computed(() => [...new Set(queue.value.map(item => item.payment_channel || 'Unassigned channel'))].map(label => ({ label, value: queue.value.filter(item => (item.payment_channel || 'Unassigned channel') === label).reduce((sum, item) => sum + Number(item.amount || 0), 0) })).filter(item => item.value));
 
 const money = amount => new Intl.NumberFormat('en-KE', {
     style: 'currency', currency: props.currency, maximumFractionDigits: 0,
@@ -88,6 +92,7 @@ onMounted(loadQueue);
         <header class="module-header"><div><div class="eyebrow">MATCHING REVIEW</div><h1>Reconciliation</h1><p>Resolve payments that need a closer look.</p></div><button class="submit-button run-matching-button" :disabled="running" @click="runMatching">{{ running ? 'Matching…' : 'Run matching' }}</button></header>
         <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadQueue">Retry</button></div>
         <div v-if="successMessage" class="channel-success" role="status">{{ successMessage }}</div>
+        <ModuleDataCharts title="Open payments by status" description="Unmatched and review payments awaiting reconciliation" :bars="queueStatusChart" :slices="queueChannelChart" :currency="currency" format="money" />
 
         <section class="panel reconciliation-queue-panel">
             <div class="panel-heading"><div><h2>Needs review <span class="queue-count">{{ queue.length }}</span></h2><p>Only exact-amount sales are offered for manual matching.</p></div><button class="refresh-button" @click="loadQueue">Refresh</button></div>

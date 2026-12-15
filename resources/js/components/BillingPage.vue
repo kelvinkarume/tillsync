@@ -1,6 +1,7 @@
 <script setup>
 import axios from 'axios';
 import { computed, onMounted, ref } from 'vue';
+import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true }, businessName: { type: String, required: true } });
 const subscription = ref(null);
@@ -9,6 +10,13 @@ const errorMessage = ref('');
 const statusLabel = computed(() => ({ trial: 'Free trial', trial_ended: 'Trial ended', active: 'Active', past_due: 'Payment overdue', cancelled: 'Cancelled' }[subscription.value?.status] || subscription.value?.status || 'Loading'));
 const trialEnd = computed(() => subscription.value?.trial_ends_at ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'long', timeZone: 'Africa/Nairobi' }).format(new Date(subscription.value.trial_ends_at)) : 'Not set');
 const startedAt = computed(() => subscription.value?.started_at ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'long', timeZone: 'Africa/Nairobi' }).format(new Date(subscription.value.started_at)) : 'Not set');
+const trialChart = computed(() => {
+    const remaining = Math.max(0, Number(subscription.value?.days_remaining || 0));
+    const start = Date.parse(subscription.value?.started_at || '');
+    const end = Date.parse(subscription.value?.trial_ends_at || '');
+    const duration = start && end ? Math.max(remaining, Math.ceil((end - start) / 86400000)) : remaining;
+    return { bars: [{ label: 'Days remaining', value: remaining }], slices: [{ label: 'Elapsed', value: Math.max(0, duration - remaining) }, { label: 'Remaining', value: remaining }].filter(item => item.value) };
+});
 
 async function loadSubscription() {
     loading.value = true;
@@ -43,5 +51,6 @@ onMounted(loadSubscription);
             </article>
         </section>
         <div v-else-if="loading" class="channel-list-state">Loading subscription…</div>
+        <ModuleDataCharts v-if="subscription" title="Trial period" :description="subscription.status === 'trial' ? 'Elapsed and remaining trial days' : `Current plan status: ${statusLabel}`" :bars="trialChart.bars" :slices="trialChart.slices" />
     </section>
 </template>

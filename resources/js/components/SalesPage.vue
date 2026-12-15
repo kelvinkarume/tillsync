@@ -2,6 +2,7 @@
 import axios from 'axios';
 import { computed, onMounted, ref } from 'vue';
 import CorrectionForm from './CorrectionForm.vue';
+import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' }, userRole: { type: String, default: 'cashier' } });
 const canCorrect = computed(() => ['owner', 'manager', 'accountant'].includes(props.userRole));
@@ -30,6 +31,8 @@ const localTime = value => new Intl.DateTimeFormat('en-KE', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi',
 }).format(new Date(value));
 const matchStatus = sale => sale.correction ? 'Voided' : sale.financial_transactions?.some(transaction => transaction.status === 'matched' && !transaction.correction) ? 'Matched' : 'Unmatched';
+const saleChart = computed(() => ['Matched', 'Unmatched', 'Voided'].map(label => ({ label, value: sales.value.filter(sale => matchStatus(sale) === label).reduce((sum, sale) => sum + Number(sale.amount || 0), 0) })));
+const saleStatusChart = computed(() => ['Matched', 'Unmatched', 'Voided'].map(label => ({ label, value: sales.value.filter(sale => matchStatus(sale) === label).length })).filter(item => item.value));
 function prepareSaleCorrection() {
     const sale = sales.value.find(item => String(item.id) === String(selectedSaleId.value));
     if (sale) correctionTarget.value = { id: sale.id, label: `sale ${sale.reference}` };
@@ -81,6 +84,7 @@ onMounted(loadSales);
         <header class="module-header"><div><div class="eyebrow">SALES RECORDS</div><h1>Sales</h1><p>Record a sale and TillSync will look for a matching payment.</p></div><span class="module-count">{{ sales.length }} recent</span></header>
         <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadSales">Retry</button></div>
         <div v-if="successMessage" class="channel-success" role="status">{{ successMessage }}</div>
+        <ModuleDataCharts title="Sales by payment status" description="Amounts in the recent sales loaded for this business" :bars="saleChart" :slices="saleStatusChart" :currency="currency" format="money" />
         <section v-if="canCorrect && sales.some(sale => !sale.correction)" class="panel correction-picker"><label>Correct an incorrectly recorded sale<select v-model="selectedSaleId"><option value="" disabled>Select a sale</option><option v-for="sale in sales.filter(item => !item.correction)" :key="sale.id" :value="String(sale.id)">{{ sale.reference }} · {{ money(sale.amount) }}</option></select></label><button class="void-record-button" :disabled="!selectedSaleId" @click="prepareSaleCorrection">Void sale</button></section>
         <CorrectionForm v-if="correctionTarget" :business-id="businessId" resource="sales" :record-id="correctionTarget.id" :record-label="correctionTarget.label" @cancel="correctionTarget = null" @completed="correctionTarget = null; selectedSaleId = ''; successMessage = 'Sale voided. Its original record remains in history.'; loadSales()" />
         <div v-if="sales.some(sale => sale.correction)" class="voided-items"><strong>Voided sales:</strong> <span v-for="sale in sales.filter(item => item.correction)" :key="sale.id">{{ sale.reference }} · {{ sale.correction.reason }}</span></div>

@@ -1,6 +1,7 @@
 <script setup>
 import axios from 'axios';
 import { computed, onMounted, ref, watch } from 'vue';
+import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' } });
 const date = ref(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date()));
@@ -13,6 +14,8 @@ const errorMessage = ref('');
 const successMessage = ref('');
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date());
 const net = computed(() => Number(summary.value.payments_total) - Number(summary.value.expenses_total));
+const closingBars = computed(() => [{ label: 'Sales', value: Number(summary.value.sales_total) }, { label: 'Payments', value: Number(summary.value.payments_total) }, { label: 'Expenses', value: Number(summary.value.expenses_total) }, { label: 'Net cash flow', value: Math.max(0, net.value) }]);
+const closingSlices = computed(() => [{ label: 'Payments', value: Number(summary.value.payments_total) }, { label: 'Expenses', value: Number(summary.value.expenses_total) }].filter(item => item.value));
 const money = amount => new Intl.NumberFormat('en-KE', { style: 'currency', currency: props.currency, maximumFractionDigits: 0 }).format(Number(amount || 0));
 const closedAt = computed(() => closing.value ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi' }).format(new Date(closing.value.closed_at)) : '');
 
@@ -59,6 +62,7 @@ watch(date, loadClosing);
         <div v-if="successMessage" class="channel-success" role="status">{{ successMessage }}</div>
         <div v-if="closing" class="closing-locked-banner"><strong>Day closed</strong><span>Snapshot saved {{ closedAt }}. This date is locked against another closing.</span></div>
         <div v-else class="closing-preview-banner"><strong>{{ loading ? 'Loading summary…' : 'Preview' }}</strong><span>Values are calculated from records currently in TillSync and captured when you close the day.</span></div>
+        <ModuleDataCharts title="Closing totals" description="Financial activity for the selected business date" :bars="closingBars" :slices="closingSlices" :currency="currency" format="money" />
         <section class="closing-metric-grid">
             <article class="metric-card"><div class="metric-top"><span>Recorded sales</span><span class="metric-icon mint">S</span></div><div class="metric-value">{{ money(summary.sales_total) }}</div><div class="metric-foot"><span>{{ summary.sales_count }} records</span></div></article>
             <article class="metric-card"><div class="metric-top"><span>Payments received</span><span class="metric-icon mint">P</span></div><div class="metric-value">{{ money(summary.payments_total) }}</div><div class="metric-foot"><span>{{ summary.payments_count }} transactions</span><span>{{ summary.unmatched_count }} need review</span></div></article>

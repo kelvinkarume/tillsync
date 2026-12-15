@@ -2,6 +2,7 @@
 import axios from 'axios';
 import { computed, onMounted, ref } from 'vue';
 import CorrectionForm from './CorrectionForm.vue';
+import ModuleDataCharts from './ModuleDataCharts.vue';
 
 defineEmits(['open-channels']);
 
@@ -36,6 +37,8 @@ const localTime = value => new Intl.DateTimeFormat('en-KE', {
 }).format(new Date(value));
 const statusTone = status => ({ matched: 'green', unmatched: 'amber', review: 'blue', duplicate: 'red', voided: 'red' }[status] || 'blue');
 const statusLabel = status => ({ matched: 'Matched', unmatched: 'Unmatched', review: 'Review', duplicate: 'Duplicate' }[status] || status);
+const transactionStatusChart = computed(() => ['matched', 'unmatched', 'review', 'duplicate'].map(status => ({ label: statusLabel(status), value: transactions.value.filter(item => item.status === status && !item.correction).reduce((sum, item) => sum + Number(item.amount || 0), 0) })).filter(item => item.value));
+const transactionChannelChart = computed(() => [...new Set(transactions.value.filter(item => !item.correction).map(item => item.payment_channel?.name || 'Unassigned'))].map(label => ({ label, value: transactions.value.filter(item => !item.correction && (item.payment_channel?.name || 'Unassigned') === label).reduce((sum, item) => sum + Number(item.amount || 0), 0) })).filter(item => item.value));
 
 function prepareTransactionCorrection() {
     const transaction = transactions.value.find(item => String(item.id) === String(selectedTransactionId.value));
@@ -102,6 +105,7 @@ onMounted(loadTransactions);
         <header class="module-header"><div><div class="eyebrow">PAYMENT RECORDS</div><h1>Transactions</h1><p>Record a payment or review incoming M-Pesa, bank, and cash activity.</p></div><span class="module-count">{{ transactions.length }} recent</span></header>
         <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadTransactions">Retry</button></div>
         <div v-if="successMessage" class="channel-success" role="status">{{ successMessage }}</div>
+        <ModuleDataCharts title="Payments by status" description="Amount distribution across the loaded transactions" :bars="transactionStatusChart" :slices="transactionChannelChart" :currency="currency" format="money" />
         <section v-if="canCorrect && transactions.some(transaction => !transaction.correction)" class="panel correction-picker"><label>Correct an incorrectly recorded payment<select v-model="selectedTransactionId"><option value="" disabled>Select a payment</option><option v-for="transaction in transactions.filter(item => !item.correction)" :key="transaction.id" :value="String(transaction.id)">{{ transaction.transaction_code || transaction.external_id || `Payment ${transaction.id}` }} · {{ money(transaction.amount) }}</option></select></label><button class="void-record-button" :disabled="!selectedTransactionId" @click="prepareTransactionCorrection">Void payment</button></section>
         <CorrectionForm v-if="correctionTarget" :business-id="businessId" resource="transactions" :record-id="correctionTarget.id" :record-label="correctionTarget.label" @cancel="correctionTarget = null" @completed="correctionTarget = null; selectedTransactionId = ''; successMessage = 'Payment voided. Its original record remains in history.'; loadTransactions()" />
         <div v-if="transactions.some(transaction => transaction.correction)" class="voided-items"><strong>Voided payments:</strong> <span v-for="transaction in transactions.filter(item => item.correction)" :key="transaction.id">{{ transaction.transaction_code || transaction.external_id }} · {{ transaction.correction.reason }}</span></div>

@@ -1,6 +1,8 @@
 <script setup>
 import axios from 'axios';
 import { onMounted, ref } from 'vue';
+import { computed } from 'vue';
+import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true } });
 const emit = defineEmits(['unread-count', 'open-reconciliation']);
@@ -9,6 +11,8 @@ const unreadCount = ref(0);
 const loading = ref(false);
 const errorMessage = ref('');
 const time = value => value ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi' }).format(new Date(value)) : '';
+const notificationEventChart = computed(() => [...new Set(notifications.value.map(item => item.event || item.title))].map(event => ({ label: event, value: notifications.value.filter(item => (item.event || item.title) === event).length })).sort((a, b) => b.value - a.value));
+const notificationReadChart = computed(() => [{ label: 'Unread', value: notifications.value.filter(item => !item.read_at).length }, { label: 'Read', value: notifications.value.filter(item => item.read_at).length }].filter(item => item.value));
 
 async function loadNotifications() {
     loading.value = true;
@@ -58,6 +62,7 @@ onMounted(loadNotifications);
     <section class="module-page notifications-page">
         <header class="module-header"><div><div class="eyebrow">BUSINESS UPDATES</div><h1>Notifications</h1><p>Important reconciliation alerts for this business.</p></div><button v-if="unreadCount" class="refresh-button" @click="markAllRead">Mark all as read</button></header>
         <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadNotifications">Retry</button></div>
+        <ModuleDataCharts title="Notifications by event" description="Latest alerts currently loaded" :bars="notificationEventChart" :slices="notificationReadChart" />
         <article class="panel notification-list-panel">
             <div v-if="loading && !notifications.length" class="channel-list-state">Loading notifications…</div>
             <div v-else-if="!notifications.length" class="channel-list-state">You’re all caught up. New payment alerts will appear here.</div>
