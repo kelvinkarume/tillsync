@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Business;
+use App\Services\ReconciliationService;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Rule;
+
+class FinancialTransactionController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $business = $request->attributes->get('currentBusiness');
+
+        return response()->json($business->financialTransactions()
+            ->with(['paymentChannel:id,name,type', 'sale:id,reference'])
+            ->latest('occurred_at')->paginate(25));
+    }
+
+    public function store(Request $request, ReconciliationService $reconciliation): JsonResponse
+    {
+        /** @var Business $business */
+        $business = $request->attributes->get('currentBusiness');
+        $idempotencyKey = $request->header('Idempotency-Key');
+        abort_if($idempotencyKey !== null && (strlen($idempotencyKey) > 120 || trim($idempotencyKey) === ''), 422, 'Idempotency-Key must be 1 to 120 characters.');
+
+        $transactionCodeRules = ['nullable', 'string', 'max:64'];
+        if ($idempotencyKey === null) {
+            $transactionCodeRules[] = Rule::unique('financial_transactions', 'transaction_code')
+                ->where(fn (Builder $query) => $query->where('business_id', $business->id));
+        }
+
+        $validated = $request->validate([
+            'payment_channel_id' => [
+                'nullable',
+                Rule::exists('payment_channels', 'id')->where(fn (Builder $query) => $query->where('business_id', $business->id)),
+            ],
+            'transaction_code' => $transactionCodeRules,
+            'amount' => ['required', 'integer', 'min:1', 'max:999999999999'],
+            'payer_name' => ['nullable', 'string', 'max:160'],
+            'payer_phone' => ['nullable', 'string', 'max:20'],
+            'occurred_at' => ['required', 'date', 'before_or_equal:now'],
+        ]);
+
+        $requestHash = hash('sha256', json_encode($validated, JSON_THROW_ON_ERROR));
+
+        $outcome = DB::transaction(function () use ($business, $validated, $idempotencyKey, $requestHash) {
+            if ($idempotencyKey !== null) {
+                $existing = $business->financialTransactions()
+                    ->where('source', 'api')
+                    ->where('external_id', $idempotencyKey)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existing) {
+                    abort_unless(hash_equals((string) $existing->idempotency_hash, $requestHash), 409, 'This Idempotency-Key was already used for a different transaction.');
+
+                    return ['transaction' => $existing, 'created' => false];
+                }
+            }
+
+            if (! empty($validated['transaction_code']) && $business->financialTransactions()
+                ->where('transaction_code', $validated['transaction_code'])->exists()) {
+                abort(409, 'A transaction with this code already exists for the business.');
+            }
+
+            $transaction = $business->financialTransactions()->create([
+                ...$validated,
+                'source' => 'api',
+                'external_id' => $idempotencyKey,
+                'idempotency_hash' => $idempotencyKey === null ? null : $requestHash,
+                'currency' => $business->currency,
+                'status' => 'unmatched',
+            ]);
+
+            return ['transaction' => $transaction, 'created' => true];
+        });
+
+        if ($outcome['created']) {
+            $reconciliation->reconcile($business);
+            $outcome['transaction']->refresh();
+        }
+
+        return response()->json(['data' => $outcome['transaction']], $outcome['created'] ? 201 : 200);
+    }
+}

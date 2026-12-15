@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Business;
+use App\Services\ReconciliationService;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Rule;
+
+class SaleController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $business = $request->attributes->get('currentBusiness');
+
+        return response()->json($business->sales()->with('financialTransactions:id,sale_id,status')
+            ->latest('sold_at')->paginate(25));
+    }
+
+    public function store(Request $request, ReconciliationService $reconciliation): JsonResponse
+    {
+        /** @var Business $business */
+        $business = $request->attributes->get('currentBusiness');
+        $validated = $request->validate([
+            'reference' => [
+                'required', 'string', 'max:100',
+                Rule::unique('sales', 'reference')->where(fn (Builder $query) => $query->where('business_id', $business->id)),
+            ],
+            'amount' => ['required', 'integer', 'min:1', 'max:999999999999'],
+            'customer_name' => ['nullable', 'string', 'max:160'],
+            'sold_at' => ['required', 'date', 'before_or_equal:now'],
+        ]);
+
+        $sale = $business->sales()->create([
+            ...$validated,
+            'recorded_by' => $request->user()->id,
+            'currency' => $business->currency,
+        ]);
+        $reconciliation->reconcile($business);
+        $sale->load('financialTransactions:id,sale_id,status');
+
+        return response()->json(['data' => $sale], 201);
+    }
+}

@@ -1,0 +1,36 @@
+# TillSync
+
+TillSync is a multi-tenant financial reconciliation platform for Kenyan businesses. It brings M-Pesa, bank, and cash payments together with recorded sales so teams can see what has matched and what needs attention.
+
+## Stack
+
+- Laravel 12 / PHP 8.2+
+- Laravel Sanctum for authenticated APIs
+- Vue 3 with Pinia and Vue Router
+- Tailwind CSS 4 and Vite
+- MySQL (KES and Africa/Nairobi defaults)
+
+## Getting started
+
+1. Install PHP/Composer and Node.js dependencies: `composer install` and `npm install`.
+2. Copy `.env.example` to `.env`, configure MySQL, then run `php artisan key:generate`.
+3. Run `php artisan migrate` and `npm run dev` in separate terminals; serve Laravel with `php artisan serve`.
+
+The first screen is a responsive dashboard shell. Create an account at `/register` to create a business workspace and owner membership, then sign in at `/login`. The workspace header uses the authenticated user's business context. Dashboard activity remains sample presentation data; the Vue dashboard is not yet connected to the financial API.
+
+## Initial domain foundation
+
+The initial schema defines businesses, user memberships and roles, payment channels, sales, and financial transactions. Business registration creates the account, business, and owner membership in a single database transaction. Authenticated dashboard requests verify that the active business belongs to the signed-in user. Transaction rows include business ownership, source identifiers for callback idempotency, and a status for reconciliation. Financial transaction amounts are stored as integer KES units to avoid floating-point rounding. Daraja credentials belong in server-side environment configuration and will never be sent to the Vue client.
+
+Feature coverage for registration, validation, and tenant context is in `tests/Feature/BusinessRegistrationTest.php`.
+
+## Financial API
+
+The authenticated API currently supports:
+
+- `GET /api/businesses` to list the signed-in user's workspaces.
+- `GET|POST /api/businesses/{business}/sales` for tenant-scoped sales.
+- `GET|POST /api/businesses/{business}/transactions` for tenant-scoped payment records.
+- `POST /api/businesses/{business}/reconciliation/run` to retry unmatched payments.
+
+Requests use Sanctum authentication. Business membership is checked for every business-scoped route. New sales and payment records trigger matching when there is one exact-amount sale within 24 hours of the payment; multiple possible sales go to `review`. Send an `Idempotency-Key` header when retrying payment creation. Reuse of a key with changed request data returns `409 Conflict`. Automated API and matching coverage is in `tests/Feature/FinancialApiTest.php`.
