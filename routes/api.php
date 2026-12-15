@@ -32,5 +32,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/transactions', [FinancialTransactionController::class, 'index']);
             Route::post('/transactions', [FinancialTransactionController::class, 'store']);
             Route::post('/reconciliation/run', [ReconciliationController::class, 'run']);
+            Route::get('/reconciliation', [ReconciliationController::class, 'index']);
+            Route::post('/transactions/{transaction}/match', [ReconciliationController::class, 'match']);
         });
 });

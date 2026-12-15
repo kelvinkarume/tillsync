@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Business;
+use App\Models\AuditLog;
 use App\Models\FinancialTransaction;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -40,13 +41,33 @@ class ReconciliationService
                             ->get();
 
                         if ($candidates->count() === 1) {
+                            $before = ['sale_id' => null, 'status' => $transaction->status];
                             $transaction->forceFill([
                                 'sale_id' => $candidates->first()->id,
                                 'status' => 'matched',
                             ])->save();
+                            AuditLog::create([
+                                'business_id' => $business->id,
+                                'event' => 'transaction.auto_matched',
+                                'subject_type' => FinancialTransaction::class,
+                                'subject_id' => $transaction->id,
+                                'before_state' => $before,
+                                'after_state' => ['sale_id' => $candidates->first()->id, 'status' => 'matched'],
+                                'reason' => 'One exact-amount sale was found within 24 hours of the payment.',
+                            ]);
                             $summary['matched']++;
                         } elseif ($candidates->count() > 1) {
+                            $before = ['sale_id' => null, 'status' => $transaction->status];
                             $transaction->forceFill(['status' => 'review'])->save();
+                            AuditLog::create([
+                                'business_id' => $business->id,
+                                'event' => 'transaction.flagged_for_review',
+                                'subject_type' => FinancialTransaction::class,
+                                'subject_id' => $transaction->id,
+                                'before_state' => $before,
+                                'after_state' => ['sale_id' => null, 'status' => 'review'],
+                                'reason' => 'More than one exact-amount sale was found within 24 hours of the payment.',
+                            ]);
                             $summary['needs_review']++;
                         } else {
                             $summary['unmatched']++;

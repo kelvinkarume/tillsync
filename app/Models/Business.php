@@ -29,4 +29,9 @@ class Business extends Model
     {
         return $this->hasMany(FinancialTransaction::class);
     }
+
+    public function auditLogs(): HasMany
+    {
+        return $this->hasMany(AuditLog::class);
+    }
 }

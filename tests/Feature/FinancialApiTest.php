@@ -62,6 +62,10 @@ class FinancialApiTest extends TestCase
             $saleResponse->json('data.id'),
             FinancialTransaction::firstOrFail()->sale_id,
         );
+        $this->assertDatabaseHas('audit_logs', [
+            'event' => 'transaction.auto_matched',
+            'subject_id' => $first->json('data.id'),
+        ]);
     }
 
     public function test_business_path_cannot_be_used_to_read_or_write_another_tenant(): void
@@ -105,6 +109,10 @@ class FinancialApiTest extends TestCase
 
         $response->assertCreated()->assertJsonPath('data.status', 'review');
         $this->assertNull(FinancialTransaction::firstOrFail()->sale_id);
+        $this->assertDatabaseHas('audit_logs', [
+            'event' => 'transaction.flagged_for_review',
+            'subject_id' => FinancialTransaction::firstOrFail()->id,
+        ]);
     }
 
     public function test_dashboard_summary_contains_only_the_current_business_activity(): void
@@ -285,6 +293,68 @@ class FinancialApiTest extends TestCase
         ])->assertOk()->assertJsonPath('ResultCode', 1);
 
         $this->assertDatabaseCount('financial_transactions', 0);
+    }
+
+    public function test_manual_match_requires_same_tenant_equal_amount_and_records_an_audit_log(): void
+    {
+        [$user, $business] = $this->createTenant();
+        [, $otherBusiness] = $this->createTenant();
+        Sanctum::actingAs($user);
+
+        $payment = FinancialTransaction::create([
+            'business_id' => $business->id,
+            'source' => 'api',
+            'external_id' => 'manual-match-payment',
+            'transaction_code' => 'QBKMANUALMATCH',
+            'amount' => 2400,
+            'currency' => 'KES',
+            'payer_name' => 'Mary Njeri',
+            'status' => 'unmatched',
+            'occurred_at' => now()->subHour(),
+        ]);
+        $sale = Sale::create([
+            'business_id' => $business->id,
+            'recorded_by' => $user->id,
+            'reference' => 'SALE-MANUAL-1',
+            'amount' => 2400,
+            'currency' => 'KES',
+            'sold_at' => now()->subDays(2),
+        ]);
+        $foreignSale = Sale::create([
+            'business_id' => $otherBusiness->id,
+            'reference' => 'SALE-FOREIGN-1',
+            'amount' => 2400,
+            'currency' => 'KES',
+            'sold_at' => now()->subHour(),
+        ]);
+
+        $this->postJson("/api/businesses/{$business->id}/transactions/{$payment->id}/match", [
+            'sale_id' => $foreignSale->id,
+            'reason' => 'Customer receipt verified',
+        ])->assertUnprocessable();
+
+        $this->postJson("/api/businesses/{$business->id}/transactions/{$payment->id}/match", [
+            'sale_id' => $sale->id,
+            'reason' => 'Customer receipt verified against the sales book.',
+        ])->assertOk()->assertJsonPath('data.status', 'matched');
+
+        $this->assertDatabaseHas('financial_transactions', [
+            'id' => $payment->id,
+            'sale_id' => $sale->id,
+            'status' => 'matched',
+        ]);
+        $this->assertDatabaseHas('audit_logs', [
+            'business_id' => $business->id,
+            'actor_id' => $user->id,
+            'event' => 'transaction.manually_matched',
+            'subject_id' => $payment->id,
+            'reason' => 'Customer receipt verified against the sales book.',
+        ]);
+
+        $this->postJson("/api/businesses/{$business->id}/transactions/{$payment->id}/match", [
+            'sale_id' => $sale->id,
+            'reason' => 'Attempt to match twice.',
+        ])->assertConflict();
     }
 
     /** @return array{User, Business} */

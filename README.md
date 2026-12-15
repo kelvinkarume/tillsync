@@ -35,11 +35,15 @@ The authenticated API currently supports:
 - `GET /api/businesses/{business}/payment-channels/{channel}/daraja-callback-urls` to retrieve channel-bound C2B callback URLs.
 - `GET|POST /api/businesses/{business}/sales` for tenant-scoped sales.
 - `GET|POST /api/businesses/{business}/transactions` for tenant-scoped payment records.
+- `GET /api/businesses/{business}/reconciliation` for unmatched payments and suggested sale matches.
 - `POST /api/businesses/{business}/reconciliation/run` to retry unmatched payments.
+- `POST /api/businesses/{business}/transactions/{transaction}/match` to manually match an exact-amount sale with a required reason.
 
 Requests use Sanctum authentication. Business membership is checked for every business-scoped route. New sales and payment records trigger matching when there is one exact-amount sale within 24 hours of the payment; multiple possible sales go to `review`. Send an `Idempotency-Key` header when retrying payment creation. Reuse of a key with changed request data returns `409 Conflict`. Automated API and matching coverage is in `tests/Feature/FinancialApiTest.php`.
 
 Payment channels are deactivated rather than deleted so transaction history remains available. A channel's type cannot change after it has recorded transactions. Daraja credentials are not stored in payment channel records.
+
+Automatic and manual reconciliation decisions are written to immutable audit logs. Manual matching is limited to sales in the same business with the same amount; the actor and reason are recorded.
 
 The public `POST /api/daraja/c2b/{channel}/{signature}/{kind}` endpoint accepts signed `validation` and `confirmation` callbacks. Confirmation receipts are saved once by Daraja transaction ID and then sent through reconciliation. The signature is derived from `APP_KEY`; rotating the application key means the callback URLs must be registered again. Callback URLs are returned to authorized business members to configure in the Daraja portal. This receiver does not yet call Daraja's outbound APIs to register URLs or initiate payments; verify the payload schema and registration flow against the documentation for the merchant's current Daraja app before production use.
 

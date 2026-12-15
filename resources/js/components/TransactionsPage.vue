@@ -1,0 +1,120 @@
+<script setup>
+import axios from 'axios';
+import { onMounted, ref } from 'vue';
+
+defineEmits(['open-channels']);
+
+const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' } });
+const transactions = ref([]);
+const channels = ref([]);
+const loading = ref(false);
+const saving = ref(false);
+const errorMessage = ref('');
+const successMessage = ref('');
+const newIdempotencyKey = () => globalThis.crypto?.randomUUID?.() || `tillsync-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const idempotencyKey = ref(newIdempotencyKey());
+
+function nairobiDateTime() {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Nairobi', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(new Date()).reduce((result, part) => ({ ...result, [part.type]: part.value }), {});
+
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+const form = ref({ payment_channel_id: '', transaction_code: '', amount: '', payer_name: '', payer_phone: '', occurred_at: nairobiDateTime() });
+const money = value => new Intl.NumberFormat('en-KE', {
+    style: 'currency', currency: props.currency, maximumFractionDigits: 0,
+}).format(Number(value || 0));
+const localTime = value => new Intl.DateTimeFormat('en-KE', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi',
+}).format(new Date(value));
+const statusTone = status => ({ matched: 'green', unmatched: 'amber', review: 'blue', duplicate: 'red' }[status] || 'blue');
+const statusLabel = status => ({ matched: 'Matched', unmatched: 'Unmatched', review: 'Review', duplicate: 'Duplicate' }[status] || status);
+
+async function loadTransactions() {
+    loading.value = true;
+    errorMessage.value = '';
+
+    try {
+        const [transactionResponse, channelResponse] = await Promise.all([
+            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/transactions`),
+            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels`),
+        ]);
+        transactions.value = transactionResponse.data.data;
+        channels.value = channelResponse.data.data.filter(channel => channel.is_active);
+    } catch {
+        errorMessage.value = 'Could not load transactions or payment channels. Please try again.';
+    } finally {
+        loading.value = false;
+    }
+}
+
+async function saveTransaction() {
+    saving.value = true;
+    errorMessage.value = '';
+    successMessage.value = '';
+
+    try {
+        const response = await axios.post(
+            `/api/businesses/${encodeURIComponent(props.businessId)}/transactions`,
+            {
+                ...form.value,
+                payment_channel_id: Number(form.value.payment_channel_id),
+                amount: Number(form.value.amount),
+                occurred_at: `${form.value.occurred_at.replace('T', ' ')}:00`,
+                payer_name: form.value.payer_name.trim() || null,
+                payer_phone: form.value.payer_phone.trim() || null,
+            },
+            { headers: { 'Idempotency-Key': idempotencyKey.value } },
+        );
+        transactions.value = [response.data.data, ...transactions.value].slice(0, 25);
+        form.value = { payment_channel_id: '', transaction_code: '', amount: '', payer_name: '', payer_phone: '', occurred_at: nairobiDateTime() };
+        idempotencyKey.value = newIdempotencyKey();
+        successMessage.value = response.data.data.status === 'matched'
+            ? 'Payment saved and matched to a sale.'
+            : 'Payment saved. Check its reconciliation status below.';
+        await loadTransactions();
+    } catch (error) {
+        errorMessage.value = error.response?.data?.errors
+            ? Object.values(error.response.data.errors).flat().join(' ')
+            : error.response?.data?.message || 'Could not save this payment.';
+    } finally {
+        saving.value = false;
+    }
+}
+
+onMounted(loadTransactions);
+</script>
+
+<template>
+    <section class="module-page">
+        <header class="module-header"><div><div class="eyebrow">PAYMENT RECORDS</div><h1>Transactions</h1><p>Record a payment or review incoming M-Pesa, bank, and cash activity.</p></div><span class="module-count">{{ transactions.length }} recent</span></header>
+        <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadTransactions">Retry</button></div>
+        <div v-if="successMessage" class="channel-success" role="status">{{ successMessage }}</div>
+        <div class="financial-workspace-grid">
+            <section class="panel record-form-panel"><div class="panel-heading"><div><h2>Record a payment</h2><p>Duplicate requests are protected with an idempotency key.</p></div></div>
+                <form v-if="channels.length" class="record-form" @submit.prevent="saveTransaction">
+                    <label>Payment channel<select v-model="form.payment_channel_id" required><option value="" disabled>Select a channel</option><option v-for="channel in channels" :key="channel.id" :value="String(channel.id)">{{ channel.name }}</option></select></label>
+                    <label>Transaction code<input v-model="form.transaction_code" maxlength="64" placeholder="M-Pesa receipt or reference" required></label>
+                    <label>Amount ({{ currency }})<input v-model="form.amount" type="number" min="1" max="999999999999" step="1" placeholder="0" required></label>
+                    <label>Payer name <span class="optional-label">Optional</span><input v-model="form.payer_name" maxlength="160" placeholder="Customer name"></label>
+                    <label>Phone number <span class="optional-label">Optional</span><input v-model="form.payer_phone" maxlength="20" placeholder="2547XXXXXXXX"></label>
+                    <label>Date and time<input v-model="form.occurred_at" type="datetime-local" required></label>
+                    <p class="channel-form-note">Saved payments are reconciled against unpaired sales in the same business.</p>
+                    <button class="submit-button" type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save payment' }}</button>
+                </form>
+                <div v-else class="channel-list-state">Add an active payment channel before recording a payment. <button class="inline-link" @click="$emit('open-channels')">Manage channels</button></div>
+            </section>
+            <section class="panel records-list-panel"><div class="panel-heading"><div><h2>Recent transactions</h2><p>Incoming funds and their reconciliation status</p></div><button class="refresh-button" @click="loadTransactions">Refresh</button></div>
+                <div class="table-scroll"><table><thead><tr><th>CODE</th><th>PAYER</th><th>CHANNEL</th><th>TIME</th><th>AMOUNT</th><th>STATUS</th></tr></thead><tbody>
+                    <tr v-for="transaction in transactions" :key="transaction.id"><td class="code">{{ transaction.transaction_code || transaction.external_id || '—' }}</td><td>{{ transaction.payer_name || '—' }}</td><td>{{ transaction.payment_channel?.name || 'Unassigned' }}</td><td class="time-cell">{{ localTime(transaction.occurred_at) }}</td><td class="amount-cell">{{ money(transaction.amount) }}</td><td><span :class="['status', statusTone(transaction.status)]"><i></i>{{ statusLabel(transaction.status) }}</span><small v-if="transaction.sale" class="matched-sale">Sale {{ transaction.sale.reference }}</small></td></tr>
+                    <tr v-if="!loading && !transactions.length"><td colspan="6" class="empty-state">No transactions recorded yet.</td></tr>
+                    <tr v-if="loading"><td colspan="6" class="empty-state">Loading transactions…</td></tr>
+                </tbody></table></div>
+                <div class="table-footer"><span>Showing <strong>{{ transactions.length }}</strong> transactions</span></div>
+            </section>
+        </div>
+    </section>
+</template>

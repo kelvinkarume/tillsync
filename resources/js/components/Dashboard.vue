@@ -1,6 +1,9 @@
 <script setup>
 import axios from 'axios';
 import { computed, onMounted, ref, watch } from 'vue';
+import SalesPage from './SalesPage.vue';
+import TransactionsPage from './TransactionsPage.vue';
+import ReconciliationPage from './ReconciliationPage.vue';
 
 const props = defineProps({
     businessId: { type: [Number, String], required: true },
@@ -125,6 +128,10 @@ async function navigate(label) {
 
     if (label === 'Payment channels') {
         await loadPaymentChannels();
+    }
+
+    if (label === 'Overview') {
+        await loadDashboard();
     }
 }
 
@@ -286,6 +293,22 @@ watch(period, loadDashboard);
                     </section>
                     <footer>© {{ year }} TillSync <span>·</span> Made for Kenyan businesses</footer>
                 </template>
+                <SalesPage
+                    v-else-if="active === 'Sales'"
+                    :business-id="businessId"
+                    :currency="currency"
+                />
+                <TransactionsPage
+                    v-else-if="active === 'Transactions'"
+                    :business-id="businessId"
+                    :currency="currency"
+                    @open-channels="navigate('Payment channels')"
+                />
+                <ReconciliationPage
+                    v-else-if="active === 'Reconciliation'"
+                    :business-id="businessId"
+                    :currency="currency"
+                />
                 <template v-else>
                 <section class="welcome-row">
                     <div><div class="eyebrow">{{ todayLabel }} <span class="sun">*</span></div><h1>Good morning, {{ userName.split(' ')[0] }} <span>*</span></h1><p>Here's what's happening with your business today.</p></div>

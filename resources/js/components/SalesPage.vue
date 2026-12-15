@@ -1,0 +1,97 @@
+<script setup>
+import axios from 'axios';
+import { onMounted, ref } from 'vue';
+
+const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' } });
+const sales = ref([]);
+const loading = ref(false);
+const saving = ref(false);
+const errorMessage = ref('');
+const successMessage = ref('');
+
+function nairobiDateTime() {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Nairobi', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(new Date()).reduce((result, part) => ({ ...result, [part.type]: part.value }), {});
+
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+const form = ref({ reference: '', amount: '', customer_name: '', sold_at: nairobiDateTime() });
+const money = value => new Intl.NumberFormat('en-KE', {
+    style: 'currency', currency: props.currency, maximumFractionDigits: 0,
+}).format(Number(value || 0));
+const localTime = value => new Intl.DateTimeFormat('en-KE', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi',
+}).format(new Date(value));
+const matchStatus = sale => sale.financial_transactions?.some(transaction => transaction.status === 'matched') ? 'Matched' : 'Unmatched';
+
+async function loadSales() {
+    loading.value = true;
+    errorMessage.value = '';
+
+    try {
+        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/sales`);
+        sales.value = response.data.data;
+    } catch {
+        errorMessage.value = 'Could not load sales. Please try again.';
+    } finally {
+        loading.value = false;
+    }
+}
+
+async function saveSale() {
+    saving.value = true;
+    errorMessage.value = '';
+    successMessage.value = '';
+
+    try {
+        const response = await axios.post(`/api/businesses/${encodeURIComponent(props.businessId)}/sales`, {
+            ...form.value,
+            amount: Number(form.value.amount),
+            sold_at: `${form.value.sold_at.replace('T', ' ')}:00`,
+            customer_name: form.value.customer_name.trim() || null,
+        });
+        sales.value = [response.data.data, ...sales.value].slice(0, 25);
+        form.value = { reference: '', amount: '', customer_name: '', sold_at: nairobiDateTime() };
+        successMessage.value = 'Sale saved. TillSync checked for a matching payment.';
+    } catch (error) {
+        errorMessage.value = error.response?.data?.errors
+            ? Object.values(error.response.data.errors).flat().join(' ')
+            : error.response?.data?.message || 'Could not save this sale.';
+    } finally {
+        saving.value = false;
+    }
+}
+
+onMounted(loadSales);
+</script>
+
+<template>
+    <section class="module-page">
+        <header class="module-header"><div><div class="eyebrow">SALES RECORDS</div><h1>Sales</h1><p>Record a sale and TillSync will look for a matching payment.</p></div><span class="module-count">{{ sales.length }} recent</span></header>
+        <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadSales">Retry</button></div>
+        <div v-if="successMessage" class="channel-success" role="status">{{ successMessage }}</div>
+        <div class="financial-workspace-grid">
+            <section class="panel record-form-panel"><div class="panel-heading"><div><h2>Record a sale</h2><p>Amounts are entered in {{ currency }}.</p></div></div>
+                <form class="record-form" @submit.prevent="saveSale">
+                    <label>Sale reference<input v-model="form.reference" maxlength="100" placeholder="e.g. INV-1042" required></label>
+                    <label>Amount ({{ currency }})<input v-model="form.amount" type="number" min="1" max="999999999999" step="1" placeholder="0" required></label>
+                    <label>Customer name <span class="optional-label">Optional</span><input v-model="form.customer_name" maxlength="160" placeholder="Customer name"></label>
+                    <label>Date and time<input v-model="form.sold_at" type="datetime-local" required></label>
+                    <p class="channel-form-note">Use a unique reference for each sale. Saved sales cannot be edited in this version.</p>
+                    <button class="submit-button" type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save sale' }}</button>
+                </form>
+            </section>
+            <section class="panel records-list-panel"><div class="panel-heading"><div><h2>Recent sales</h2><p>Latest sales for this business</p></div><button class="refresh-button" @click="loadSales">Refresh</button></div>
+                <div class="table-scroll"><table><thead><tr><th>REFERENCE</th><th>CUSTOMER</th><th>RECORDED</th><th>AMOUNT</th><th>PAYMENT</th></tr></thead><tbody>
+                    <tr v-for="sale in sales" :key="sale.id"><td class="code">{{ sale.reference }}</td><td>{{ sale.customer_name || '—' }}</td><td class="time-cell">{{ localTime(sale.sold_at) }}</td><td class="amount-cell">{{ money(sale.amount) }}</td><td><span :class="['status', matchStatus(sale) === 'Matched' ? 'green' : 'amber']"><i></i>{{ matchStatus(sale) }}</span></td></tr>
+                    <tr v-if="!loading && !sales.length"><td colspan="5" class="empty-state">No sales recorded yet.</td></tr>
+                    <tr v-if="loading"><td colspan="5" class="empty-state">Loading sales…</td></tr>
+                </tbody></table></div>
+                <div class="table-footer"><span>Showing <strong>{{ sales.length }}</strong> sales</span></div>
+            </section>
+        </div>
+    </section>
+</template>
