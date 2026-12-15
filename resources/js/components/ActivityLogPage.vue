@@ -24,6 +24,7 @@ const eventNames = {
     'team_member.added': 'Team member added',
     'team_member.role_updated': 'Team member role updated',
     'team_member.removed': 'Team member removed',
+    'business.settings_updated': 'Business settings updated',
 };
 const dateTime = value => value ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi' }).format(new Date(value)) : 'Unknown time';
 const pretty = value => JSON.stringify(value, null, 2);

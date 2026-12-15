@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\BusinessController;
+use App\Http\Controllers\Api\BusinessSettingsController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DailyClosingController;
@@ -31,6 +32,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::prefix('/businesses/{business}')
         ->middleware('business.member')
         ->group(function () {
+            Route::get('/settings', [BusinessSettingsController::class, 'show'])->middleware('business.role:owner,manager');
+            Route::patch('/settings', [BusinessSettingsController::class, 'update'])->middleware('business.role:owner,manager');
             Route::get('/dashboard', [DashboardController::class, 'show']);
             Route::get('/payment-channels', [PaymentChannelController::class, 'index']);
             Route::post('/payment-channels', [PaymentChannelController::class, 'store'])->middleware('business.role:owner,manager');

@@ -31,6 +31,11 @@ const channelsLoading = ref(false);
 const channelSaving = ref(false);
 const channelError = ref('');
 const channelSuccess = ref('');
+const settings = ref({ phone: '', email: '', currency: 'KES', timezone: 'Africa/Nairobi' });
+const settingsLoading = ref(false);
+const settingsSaving = ref(false);
+const settingsError = ref('');
+const settingsSuccess = ref('');
 const channelForm = ref({ name: '', type: 'mpesa_till', account_reference: '' });
 const callbackUrls = ref({});
 const selectedCallbackChannel = ref(null);
@@ -162,8 +167,43 @@ async function navigate(label) {
         await loadPaymentChannels();
     }
 
+    if (label === 'Settings') {
+        await loadSettings();
+    }
+
     if (label === 'Overview') {
         await loadDashboard();
+    }
+}
+
+async function loadSettings() {
+    settingsLoading.value = true;
+    settingsError.value = '';
+    try {
+        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/settings`);
+        settings.value = { phone: response.data.data.phone || '', email: response.data.data.email || '', currency: response.data.data.currency, timezone: response.data.data.timezone };
+    } catch (error) {
+        settingsError.value = error.response?.data?.message || 'We could not load business settings.';
+    } finally {
+        settingsLoading.value = false;
+    }
+}
+
+async function saveSettings() {
+    settingsSaving.value = true;
+    settingsError.value = '';
+    settingsSuccess.value = '';
+    try {
+        const response = await axios.patch(`/api/businesses/${encodeURIComponent(props.businessId)}/settings`, settings.value);
+        settings.value = { ...response.data.data, phone: response.data.data.phone || '', email: response.data.data.email || '' };
+        if (dashboard.value) dashboard.value.currency = response.data.data.currency;
+        settingsSuccess.value = 'Business settings saved and added to the audit log.';
+    } catch (error) {
+        settingsError.value = error.response?.data?.errors
+            ? Object.values(error.response.data.errors).flat().join(' ')
+            : error.response?.data?.message || 'We could not save business settings.';
+    } finally {
+        settingsSaving.value = false;
     }
 }
 
@@ -284,7 +324,7 @@ watch(period, loadDashboard);
                 <button class="nav-item" :class="{ selected: active === 'Activity log' }" @click="navigate('Activity log')"><span class="nav-icon">A</span>Activity log</button>
                 <button class="nav-item" :class="{ selected: active === 'Notifications' }" @click="navigate('Notifications')"><span class="nav-icon">N</span>Notifications<span v-if="notificationCount" class="nav-count">{{ notificationCount }}</span></button>
                 <button v-if="userRole === 'owner'" class="nav-item" :class="{ selected: active === 'Subscription & billing' }" @click="navigate('Subscription & billing')"><span class="nav-icon">$</span>Subscription & billing</button>
-                <button class="nav-item"><span class="nav-icon">*</span>Settings</button>
+                <button v-if="['owner', 'manager'].includes(userRole)" class="nav-item" :class="{ selected: active === 'Settings' }" @click="navigate('Settings')"><span class="nav-icon">*</span>Settings</button>
             </nav>
             <div class="sidebar-bottom">
                 <div class="help-card"><span class="help-icon">?</span><strong>Need a hand?</strong><p>Our team is here to help you get the most out of TillSync.</p><a href="#">Visit help centre <span>↗</span></a></div>
@@ -301,7 +341,24 @@ watch(period, loadDashboard);
                 <div class="top-actions"><div class="sync-status"><i></i> Workspace data</div><span class="top-divider"></span><span class="avatar top-avatar">{{ initials(userName) }}</span></div>
             </header>
             <div class="content">
-                <template v-if="active === 'Payment channels'">
+                <template v-if="active === 'Settings'">
+                    <section class="welcome-row channel-welcome"><div><div class="eyebrow">BUSINESS SETTINGS</div><h1>Settings</h1><p>Update the contact and regional details used across this workspace.</p></div><button class="outline-button" @click="navigate('Overview')">Back to overview</button></section>
+                    <div v-if="settingsError" class="dashboard-error" role="alert"><span>{{ settingsError }}</span><button @click="loadSettings">Retry</button></div>
+                    <div v-if="settingsSuccess" class="channel-success" role="status">{{ settingsSuccess }}</div>
+                    <section v-if="settingsLoading" class="panel channel-list-state">Loading business settings…</section>
+                    <form v-else class="panel business-settings-panel" @submit.prevent="saveSettings">
+                        <div class="panel-heading"><div><h2>Business profile</h2><p>{{ businessName }} · Changes are recorded in the activity log.</p></div></div>
+                        <div class="business-settings-grid">
+                            <label>Contact phone<input v-model="settings.phone" type="tel" maxlength="20" placeholder="e.g. +254 700 000 000"></label>
+                            <label>Business email<input v-model="settings.email" type="email" maxlength="255" placeholder="accounts@example.co.ke"></label>
+                            <label>Display currency<select v-model="settings.currency" required><option v-for="code in ['KES', 'USD', 'EUR', 'GBP', 'TZS', 'UGX', 'RWF', 'ZAR']" :key="code" :value="code">{{ code }}</option></select></label>
+                            <label>Business timezone<select v-model="settings.timezone" required><option v-if="!['Africa/Nairobi', 'Africa/Dar_es_Salaam', 'Africa/Kampala', 'Africa/Kigali', 'Africa/Johannesburg', 'UTC'].includes(settings.timezone)" :value="settings.timezone">{{ settings.timezone }}</option><option value="Africa/Nairobi">East Africa — Nairobi</option><option value="Africa/Dar_es_Salaam">East Africa — Dar es Salaam</option><option value="Africa/Kampala">East Africa — Kampala</option><option value="Africa/Kigali">East Africa — Kigali</option><option value="Africa/Johannesburg">South Africa — Johannesburg</option><option value="UTC">UTC</option></select></label>
+                        </div>
+                        <p class="channel-form-note">Currency changes affect future display and entries. Existing financial records retain their recorded currency.</p>
+                        <button class="submit-button" type="submit" :disabled="settingsSaving">{{ settingsSaving ? 'Saving…' : 'Save settings' }}</button>
+                    </form>
+                </template>
+                <template v-else-if="active === 'Payment channels'">
                     <section class="welcome-row channel-welcome"><div><div class="eyebrow">BUSINESS SETTINGS</div><h1>Payment channels</h1><p>Manage the ways money reaches your business.</p></div><button class="outline-button" @click="navigate('Overview')">Back to overview</button></section>
                     <div v-if="channelError" class="dashboard-error" role="alert"><span>{{ channelError }}</span><button @click="loadPaymentChannels">Retry</button></div>
                     <div v-if="channelSuccess" class="channel-success" role="status">{{ channelSuccess }}</div>
