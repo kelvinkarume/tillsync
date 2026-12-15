@@ -38,6 +38,7 @@ The authenticated API currently supports:
 - `GET /api/businesses/{business}/reconciliation` for unmatched payments and suggested sale matches.
 - `POST /api/businesses/{business}/reconciliation/run` to retry unmatched payments.
 - `POST /api/businesses/{business}/transactions/{transaction}/match` to manually match an exact-amount sale with a required reason.
+- `GET|POST /api/businesses/{business}/expenses` to list and record tenant-scoped business expenses.
 
 Requests use Sanctum authentication. Business membership is checked for every business-scoped route. New sales and payment records trigger matching when there is one exact-amount sale within 24 hours of the payment; multiple possible sales go to `review`. Send an `Idempotency-Key` header when retrying payment creation. Reuse of a key with changed request data returns `409 Conflict`. Automated API and matching coverage is in `tests/Feature/FinancialApiTest.php`.
 

@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
+use App\Models\Business;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Rule;
+
+class ExpenseController extends Controller
+{
+    private const CATEGORIES = ['rent', 'utilities', 'salaries', 'supplies', 'transport', 'fees', 'maintenance', 'other'];
+
+    public function index(Request $request): JsonResponse
+    {
+        /** @var Business $business */
+        $business = $request->attributes->get('currentBusiness');
+        $validated = $request->validate(['period' => ['sometimes', 'in:today,week,month']]);
+        $period = $validated['period'] ?? 'month';
+        $now = CarbonImmutable::now($business->timezone);
+        $start = match ($period) {
+            'today' => $now->startOfDay(),
+            'week' => $now->startOfWeek(CarbonImmutable::MONDAY)->startOfDay(),
+            default => $now->startOfMonth()->startOfDay(),
+        };
+
+        $query = $business->expenses()->whereBetween('incurred_at', [$start, $period === 'today' ? $now->endOfDay() : $now]);
+        $summary = (clone $query)->selectRaw('COUNT(*) as expense_count')->selectRaw('COALESCE(SUM(amount), 0) as expense_total')->first();
+        $expenses = (clone $query)->with('paymentChannel:id,name,type')->latest('incurred_at')->limit(25)->get();
+
+        return response()->json([
+            'data' => [
+                'period' => $period,
+                'currency' => $business->currency,
+                'summary' => ['count' => (int) $summary->expense_count, 'total' => (int) $summary->expense_total],
+                'expenses' => $expenses,
+            ],
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        /** @var Business $business */
+        $business = $request->attributes->get('currentBusiness');
+        $validated = $request->validate([
+            'payment_channel_id' => [
+                'required', 'integer',
+                Rule::exists('payment_channels', 'id')->where(fn (Builder $query) => $query
+                    ->where('business_id', $business->id)->where('is_active', true)),
+            ],
+            'category' => ['required', Rule::in(self::CATEGORIES)],
+            'description' => ['required', 'string', 'max:180'],
+            'amount' => ['required', 'integer', 'min:1', 'max:999999999999'],
+            'receipt_reference' => ['nullable', 'string', 'max:100'],
+            'incurred_at' => ['required', 'date', 'before_or_equal:now'],
+        ]);
+
+        $expense = DB::transaction(function () use ($request, $business, $validated) {
+            $expense = $business->expenses()->create([
+                ...$validated,
+                'recorded_by' => $request->user()->id,
+                'currency' => $business->currency,
+            ]);
+
+            AuditLog::create([
+                'business_id' => $business->id,
+                'actor_id' => $request->user()->id,
+                'event' => 'expense.recorded',
+                'subject_type' => $expense::class,
+                'subject_id' => $expense->id,
+                'after_state' => [
+                    'category' => $expense->category,
+                    'amount' => $expense->amount,
+                    'currency' => $expense->currency,
+                    'payment_channel_id' => $expense->payment_channel_id,
+                    'incurred_at' => $expense->incurred_at->toIso8601String(),
+                ],
+                'reason' => 'Expense recorded by a business user.',
+            ]);
+
+            return $expense;
+        });
+
+        return response()->json(['data' => $expense->load('paymentChannel:id,name,type')], 201);
+    }
+}

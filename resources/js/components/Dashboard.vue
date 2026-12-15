@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import SalesPage from './SalesPage.vue';
 import TransactionsPage from './TransactionsPage.vue';
 import ReconciliationPage from './ReconciliationPage.vue';
+import ExpensesPage from './ExpensesPage.vue';
 
 const props = defineProps({
     businessId: { type: [Number, String], required: true },
@@ -308,6 +309,12 @@ watch(period, loadDashboard);
                     v-else-if="active === 'Reconciliation'"
                     :business-id="businessId"
                     :currency="currency"
+                />
+                <ExpensesPage
+                    v-else-if="active === 'Cash & expenses'"
+                    :business-id="businessId"
+                    :currency="currency"
+                    @open-channels="navigate('Payment channels')"
                 />
                 <template v-else>
                 <section class="welcome-row">

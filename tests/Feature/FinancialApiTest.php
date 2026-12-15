@@ -357,6 +357,57 @@ class FinancialApiTest extends TestCase
         ])->assertConflict();
     }
 
+    public function test_expenses_are_scoped_to_business_payment_channels_and_audited(): void
+    {
+        [$user, $business] = $this->createTenant();
+        [, $otherBusiness] = $this->createTenant();
+        Sanctum::actingAs($user);
+
+        $cash = PaymentChannel::create([
+            'business_id' => $business->id,
+            'name' => 'Front till cash',
+            'type' => 'cash',
+            'is_active' => true,
+        ]);
+        $foreignChannel = PaymentChannel::create([
+            'business_id' => $otherBusiness->id,
+            'name' => 'Other cash drawer',
+            'type' => 'cash',
+            'is_active' => true,
+        ]);
+
+        $response = $this->postJson("/api/businesses/{$business->id}/expenses", [
+            'payment_channel_id' => $cash->id,
+            'category' => 'supplies',
+            'description' => 'Cleaning supplies',
+            'amount' => 1250,
+            'receipt_reference' => 'RCPT-18',
+            'incurred_at' => now()->subHour()->format('Y-m-d H:i:s'),
+        ]);
+
+        $response->assertCreated()->assertJsonPath('data.amount', 1250);
+        $this->postJson("/api/businesses/{$business->id}/expenses", [
+            'payment_channel_id' => $foreignChannel->id,
+            'category' => 'supplies',
+            'description' => 'Foreign tenant expense',
+            'amount' => 500,
+            'incurred_at' => now()->subHour()->format('Y-m-d H:i:s'),
+        ])->assertUnprocessable();
+
+        $history = $this->getJson("/api/businesses/{$business->id}/expenses?period=month");
+        $history->assertOk()
+            ->assertJsonPath('data.summary.count', 1)
+            ->assertJsonPath('data.summary.total', 1250)
+            ->assertJsonPath('data.expenses.0.description', 'Cleaning supplies');
+
+        $this->assertDatabaseHas('audit_logs', [
+            'business_id' => $business->id,
+            'actor_id' => $user->id,
+            'event' => 'expense.recorded',
+        ]);
+        $this->assertDatabaseMissing('expenses', ['description' => 'Foreign tenant expense']);
+    }
+
     /** @return array{User, Business} */
     private function createTenant(): array
     {

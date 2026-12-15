@@ -24,4 +24,9 @@ class PaymentChannel extends Model
     {
         return $this->hasMany(FinancialTransaction::class);
     }
+
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(Expense::class);
+    }
 }

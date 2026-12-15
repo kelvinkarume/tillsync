@@ -72,7 +72,13 @@
 .audit-row{position:relative;display:flex;gap:12px;padding:12px 3px;border-bottom:1px solid #f1f3f2}
 .audit-marker{width:7px;height:7px;margin-top:4px;border-radius:50%;background:#178a70;flex:none;box-shadow:0 0 0 3px #e9f6f1}
 .audit-row strong{color:#42564d;font-size:10px}.audit-row p{margin:4px 0;color:#819087;font-size:9px;line-height:1.5}.audit-row small{color:#a0aaa5;font-size:8px}
+.expense-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-bottom:14px}
+.expense-summary-grid .metric-card{min-height:105px}
+.period-select{height:33px;padding:0 10px;border:1px solid #e5ebe8;border-radius:6px;background:#fff;color:#51635c;font:500 10px 'DM Sans',sans-serif}
+.expense-workspace-grid{grid-template-columns:minmax(240px,.78fr) minmax(0,1.42fr)}
+.expense-workspace-grid .record-form-panel,.expense-workspace-grid .records-list-panel{padding:18px}
+.records-list-panel td strong{color:#40534b;font-size:9px;font-weight:600}
 @media(max-width:850px){.channel-management-grid{grid-template-columns:1fr}}
 @media(max-width:850px){.financial-workspace-grid{grid-template-columns:1fr}}
 @media(max-width:850px){.manual-match-form{grid-template-columns:1fr 1fr}.manual-match-button{grid-column:1/-1}}
-@media(max-width:560px){.channel-form-panel,.channel-list-panel,.record-form-panel,.records-list-panel,.reconciliation-queue-panel,.audit-panel{padding:14px}.channel-row{gap:6px}.channel-state{font-size:0}.channel-state i{width:7px;height:7px}.channel-toggle{min-width:45px}.channel-callback-button{max-width:65px;overflow:hidden;padding:0 4px}.callback-url-box{margin-left:0}.callback-url-box input{font-size:7px}.module-header p{font-size:9px}.module-count{font-size:8px;padding:5px 7px}.records-list-panel th,.records-list-panel td{padding-right:8px;padding-left:8px}.manual-match-form{grid-template-columns:1fr}.manual-match-button{grid-column:auto}.reconciliation-item-meta{gap:5px 9px}}
+@media(max-width:560px){.channel-form-panel,.channel-list-panel,.record-form-panel,.records-list-panel,.reconciliation-queue-panel,.audit-panel{padding:14px}.channel-row{gap:6px}.channel-state{font-size:0}.channel-state i{width:7px;height:7px}.channel-toggle{min-width:45px}.channel-callback-button{max-width:65px;overflow:hidden;padding:0 4px}.callback-url-box{margin-left:0}.callback-url-box input{font-size:7px}.module-header p{font-size:9px}.module-count{font-size:8px;padding:5px 7px}.records-list-panel th,.records-list-panel td{padding-right:8px;padding-left:8px}.manual-match-form{grid-template-columns:1fr}.manual-match-button{grid-column:auto}.reconciliation-item-meta{gap:5px 9px}.expense-summary-grid{grid-template-columns:1fr;gap:8px}.expense-workspace-grid .record-form-panel,.expense-workspace-grid .records-list-panel{padding:14px}.period-select{height:29px;padding:0 6px;font-size:8px}}

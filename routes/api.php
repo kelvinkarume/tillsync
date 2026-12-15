@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\BusinessController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DarajaCallbackController;
+use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\FinancialTransactionController;
 use App\Http\Controllers\Api\PaymentChannelController;
 use App\Http\Controllers\Api\ReconciliationController;
@@ -33,6 +34,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/transactions', [FinancialTransactionController::class, 'store']);
             Route::post('/reconciliation/run', [ReconciliationController::class, 'run']);
             Route::get('/reconciliation', [ReconciliationController::class, 'index']);
+            Route::get('/expenses', [ExpenseController::class, 'index']);
+            Route::post('/expenses', [ExpenseController::class, 'store']);
             Route::post('/transactions/{transaction}/match', [ReconciliationController::class, 'match']);
         });
 });
