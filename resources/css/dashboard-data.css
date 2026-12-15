@@ -1,0 +1,9 @@
+.dashboard-error{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:-8px 0 16px;padding:10px 13px;border:1px solid #f0d6ca;border-radius:7px;background:#fff7f3;color:#9e513b;font-size:11px}
+.dashboard-error button{border:0;background:transparent;color:#147b64;font:600 11px 'DM Sans',sans-serif;cursor:pointer}
+.empty-channels{margin:8px 0;color:#98a49f;font-size:9px}
+.empty-state{text-align:center;padding:25px 12px;color:#91a099;font-size:10px}
+.status.red{color:#a7443f;background:#fff0ee}
+.chart-x{gap:8px}
+.chart-x span{text-align:center;flex:1}
+.chart-y span{font-size:8px}
+@media(max-width:560px){.dashboard-error{font-size:9px}.chart-x{font-size:7px;gap:2px}}

@@ -9,6 +9,6 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body>
-    <div id="app" data-business-name="{{ $business->name }}" data-user-name="{{ $user->name }}" data-user-role="{{ $business->pivot->role }}" data-csrf-token="{{ csrf_token() }}"></div>
+    <div id="app" data-business-id="{{ $business->id }}" data-business-name="{{ $business->name }}" data-user-name="{{ $user->name }}" data-user-role="{{ $business->pivot->role }}" data-csrf-token="{{ csrf_token() }}"></div>
 </body>
 </html>

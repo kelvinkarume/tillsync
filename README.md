@@ -16,7 +16,7 @@ TillSync is a multi-tenant financial reconciliation platform for Kenyan business
 2. Copy `.env.example` to `.env`, configure MySQL, then run `php artisan key:generate`.
 3. Run `php artisan migrate` and `npm run dev` in separate terminals; serve Laravel with `php artisan serve`.
 
-The first screen is a responsive dashboard shell. Create an account at `/register` to create a business workspace and owner membership, then sign in at `/login`. The workspace header uses the authenticated user's business context. Dashboard activity remains sample presentation data; the Vue dashboard is not yet connected to the financial API.
+The first screen is a responsive dashboard. Create an account at `/register` to create a business workspace and owner membership, then sign in at `/login`. The overview reads its activity from the authenticated business dashboard endpoint.
 
 ## Initial domain foundation
 
@@ -29,6 +29,7 @@ Feature coverage for registration, validation, and tenant context is in `tests/F
 The authenticated API currently supports:
 
 - `GET /api/businesses` to list the signed-in user's workspaces.
+- `GET /api/businesses/{business}/dashboard?period=today|week|month` for tenant-scoped dashboard totals and activity.
 - `GET|POST /api/businesses/{business}/sales` for tenant-scoped sales.
 - `GET|POST /api/businesses/{business}/transactions` for tenant-scoped payment records.
 - `POST /api/businesses/{business}/reconciliation/run` to retry unmatched payments.

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Business;
 use App\Models\FinancialTransaction;
+use App\Models\PaymentChannel;
 use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -103,6 +104,55 @@ class FinancialApiTest extends TestCase
 
         $response->assertCreated()->assertJsonPath('data.status', 'review');
         $this->assertNull(FinancialTransaction::firstOrFail()->sale_id);
+    }
+
+    public function test_dashboard_summary_contains_only_the_current_business_activity(): void
+    {
+        [$user, $business] = $this->createTenant();
+        [, $otherBusiness] = $this->createTenant();
+        Sanctum::actingAs($user);
+
+        $channel = PaymentChannel::create([
+            'business_id' => $business->id,
+            'name' => 'Till 847291',
+            'type' => 'mpesa_till',
+            'account_reference' => '847291',
+        ]);
+
+        FinancialTransaction::create([
+            'business_id' => $business->id,
+            'payment_channel_id' => $channel->id,
+            'source' => 'api',
+            'external_id' => 'dashboard-local',
+            'transaction_code' => 'QBKDASHBOARD',
+            'amount' => 5200,
+            'currency' => 'KES',
+            'payer_name' => 'Jane Wanjiku',
+            'status' => 'matched',
+            'occurred_at' => now()->subMinutes(10),
+        ]);
+
+        FinancialTransaction::create([
+            'business_id' => $otherBusiness->id,
+            'source' => 'api',
+            'external_id' => 'dashboard-foreign',
+            'transaction_code' => 'QBKFOREIGN',
+            'amount' => 90000,
+            'currency' => 'KES',
+            'payer_name' => 'Other Tenant',
+            'status' => 'unmatched',
+            'occurred_at' => now()->subMinutes(3),
+        ]);
+
+        $response = $this->getJson("/api/businesses/{$business->id}/dashboard?period=today");
+
+        $response->assertOk()
+            ->assertJsonPath('data.summary.received_total', 5200)
+            ->assertJsonPath('data.summary.transaction_count', 1)
+            ->assertJsonPath('data.summary.matched_count', 1)
+            ->assertJsonPath('data.summary.reconciliation_rate', 100)
+            ->assertJsonPath('data.recent_transactions.0.payer_name', 'Jane Wanjiku')
+            ->assertJsonPath('data.channels.0.name', 'Till 847291');
     }
 
     /** @return array{User, Business} */

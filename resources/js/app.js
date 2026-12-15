@@ -6,6 +6,7 @@ import Dashboard from './components/Dashboard.vue';
 const root = document.getElementById('app');
 
 createApp(Dashboard, {
+    businessId: root.dataset.businessId,
     businessName: root.dataset.businessName,
     userName: root.dataset.userName,
     userRole: root.dataset.userRole,
