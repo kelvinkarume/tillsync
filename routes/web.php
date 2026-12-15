@@ -11,6 +11,27 @@ Route::get('/', function () {
     return auth()->check() ? redirect()->route('dashboard') : view('landing');
 });
 
+Route::get('/robots.txt', function () {
+    $baseUrl = rtrim((string) config('app.url'), '/');
+    $contents = implode("\n", [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /dashboard',
+        'Disallow: /api/',
+        'Sitemap: '.$baseUrl.'/sitemap.xml',
+        '',
+    ]);
+
+    return response($contents, 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
+})->name('robots');
+
+Route::get('/sitemap.xml', function () {
+    return response()->view('seo.sitemap', [
+        'url' => rtrim((string) config('app.url'), '/').'/',
+        'lastModified' => date('Y-m-d', filemtime(resource_path('views/landing.blade.php'))),
+    ])->header('Content-Type', 'application/xml; charset=UTF-8');
+})->name('sitemap');
+
 Route::middleware('guest')->group(function () {
     Route::get('/register', [RegistrationController::class, 'create'])->name('register');
     Route::post('/register', [RegistrationController::class, 'store'])->middleware('throttle:register')->name('register.store');

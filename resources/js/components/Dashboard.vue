@@ -1,17 +1,18 @@
 <script setup>
 import axios from 'axios';
-import { computed, onMounted, ref, watch } from 'vue';
-import SalesPage from './SalesPage.vue';
-import TransactionsPage from './TransactionsPage.vue';
-import ReconciliationPage from './ReconciliationPage.vue';
-import ExpensesPage from './ExpensesPage.vue';
-import DailyClosingPage from './DailyClosingPage.vue';
-import ReportsPage from './ReportsPage.vue';
-import TeamMembersPage from './TeamMembersPage.vue';
-import ActivityLogPage from './ActivityLogPage.vue';
-import NotificationsPage from './NotificationsPage.vue';
-import BillingPage from './BillingPage.vue';
-import ModuleDataCharts from './ModuleDataCharts.vue';
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
+
+const SalesPage = defineAsyncComponent(() => import('./SalesPage.vue'));
+const TransactionsPage = defineAsyncComponent(() => import('./TransactionsPage.vue'));
+const ReconciliationPage = defineAsyncComponent(() => import('./ReconciliationPage.vue'));
+const ExpensesPage = defineAsyncComponent(() => import('./ExpensesPage.vue'));
+const DailyClosingPage = defineAsyncComponent(() => import('./DailyClosingPage.vue'));
+const ReportsPage = defineAsyncComponent(() => import('./ReportsPage.vue'));
+const TeamMembersPage = defineAsyncComponent(() => import('./TeamMembersPage.vue'));
+const ActivityLogPage = defineAsyncComponent(() => import('./ActivityLogPage.vue'));
+const NotificationsPage = defineAsyncComponent(() => import('./NotificationsPage.vue'));
+const BillingPage = defineAsyncComponent(() => import('./BillingPage.vue'));
+const ModuleDataCharts = defineAsyncComponent(() => import('./ModuleDataCharts.vue'));
 
 const props = defineProps({
     businessId: { type: [Number, String], required: true },

@@ -1,12 +1,40 @@
 <!doctype html>
 <html lang="en">
 <head>
+    @php($canonicalUrl = rtrim((string) config('app.url'), '/') . '/')
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <meta name="theme-color" content="#f6faf7">
+    <meta name="robots" content="index,follow,max-image-preview:large">
     <meta name="description" content="TillSync helps Kenyan businesses reconcile M-Pesa, bank, cash, sales, and expenses in one clear workspace.">
-    <title>TillSync — Reconciliation made clear</title>
+    <link rel="canonical" href="{{ $canonicalUrl }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="en_KE">
+    <meta property="og:site_name" content="TillSync">
+    <meta property="og:title" content="TillSync — M-Pesa and business reconciliation">
+    <meta property="og:description" content="Reconcile M-Pesa, bank, cash, sales, and expenses in one clear workspace for Kenyan businesses.">
+    <meta property="og:url" content="{{ $canonicalUrl }}">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="TillSync — M-Pesa and business reconciliation">
+    <meta name="twitter:description" content="Reconcile M-Pesa, bank, cash, sales, and expenses in one clear workspace for Kenyan businesses.">
+    <title>TillSync | M-Pesa and Business Reconciliation in Kenya</title>
     @vite('resources/css/landing.css')
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "TillSync",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web",
+        "description": "TillSync helps Kenyan businesses reconcile M-Pesa, bank, cash, sales, and expenses in one workspace.",
+        "url": @json($canonicalUrl),
+        "inLanguage": "en-KE",
+        "publisher": {"@type": "Organization", "name": "TillSync"}
+    }
+    </script>
 </head>
 <body>
     <header class="site-header">
