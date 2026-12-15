@@ -467,6 +467,30 @@ class FinancialApiTest extends TestCase
         $this->getJson("/api/businesses/{$otherBusiness->id}/reports?period=daily&date={$date}")->assertNotFound();
     }
 
+    public function test_owner_can_manage_team_members_and_cashier_cannot_manage_staff_or_channels(): void
+    {
+        [$owner, $business] = $this->createTenant();
+        $staff = User::factory()->create();
+        Sanctum::actingAs($owner);
+
+        $created = $this->postJson("/api/businesses/{$business->id}/team-members", [
+            'email' => $staff->email,
+            'role' => 'cashier',
+        ]);
+        $created->assertCreated()->assertJsonPath('data.role', 'cashier');
+        $this->patchJson("/api/businesses/{$business->id}/team-members/{$staff->id}", ['role' => 'accountant'])
+            ->assertOk()->assertJsonPath('data.role', 'accountant');
+        $this->assertDatabaseHas('audit_logs', ['event' => 'team_member.role_updated', 'subject_id' => $staff->id]);
+
+        Sanctum::actingAs($staff);
+        $this->postJson("/api/businesses/{$business->id}/team-members", ['email' => $owner->email, 'role' => 'cashier'])->assertForbidden();
+        $this->postJson("/api/businesses/{$business->id}/payment-channels", ['name' => 'Unauthorized Till', 'type' => 'mpesa_till', 'account_reference' => '123456'])->assertForbidden();
+
+        Sanctum::actingAs($owner);
+        $this->deleteJson("/api/businesses/{$business->id}/team-members/{$owner->id}")->assertConflict();
+        $this->deleteJson("/api/businesses/{$business->id}/team-members/{$staff->id}")->assertOk();
+    }
+
     /** @return array{User, Business} */
     private function createTenant(): array
     {

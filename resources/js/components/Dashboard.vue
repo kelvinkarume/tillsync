@@ -7,6 +7,7 @@ import ReconciliationPage from './ReconciliationPage.vue';
 import ExpensesPage from './ExpensesPage.vue';
 import DailyClosingPage from './DailyClosingPage.vue';
 import ReportsPage from './ReportsPage.vue';
+import TeamMembersPage from './TeamMembersPage.vue';
 
 const props = defineProps({
     businessId: { type: [Number, String], required: true },
@@ -239,7 +240,7 @@ watch(period, loadDashboard);
             <div class="nav-label manage-label">MANAGE</div>
             <nav>
                 <button class="nav-item" :class="{ selected: active === 'Payment channels' }" @click="navigate('Payment channels')"><span class="nav-icon">P</span>Payment channels</button>
-                <button class="nav-item"><span class="nav-icon">T</span>Team members</button>
+                <button class="nav-item" :class="{ selected: active === 'Team members' }" @click="navigate('Team members')"><span class="nav-icon">T</span>Team members</button>
                 <button class="nav-item"><span class="nav-icon">*</span>Settings</button>
             </nav>
             <div class="sidebar-bottom">
@@ -327,6 +328,11 @@ watch(period, loadDashboard);
                     v-else-if="active === 'Reports'"
                     :business-id="businessId"
                     :currency="currency"
+                />
+                <TeamMembersPage
+                    v-else-if="active === 'Team members'"
+                    :business-id="businessId"
+                    :user-role="userRole"
                 />
                 <template v-else>
                 <section class="welcome-row">
