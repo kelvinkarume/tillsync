@@ -38,7 +38,8 @@ class FinancialTransactionController extends Controller
         $validated = $request->validate([
             'payment_channel_id' => [
                 'nullable',
-                Rule::exists('payment_channels', 'id')->where(fn (Builder $query) => $query->where('business_id', $business->id)),
+                Rule::exists('payment_channels', 'id')->where(fn (Builder $query) => $query
+                    ->where('business_id', $business->id)->where('is_active', true)),
             ],
             'transaction_code' => $transactionCodeRules,
             'amount' => ['required', 'integer', 'min:1', 'max:999999999999'],

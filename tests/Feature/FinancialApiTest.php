@@ -7,6 +7,7 @@ use App\Models\FinancialTransaction;
 use App\Models\PaymentChannel;
 use App\Models\Sale;
 use App\Models\User;
+use App\Services\DarajaCallbackUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -153,6 +154,137 @@ class FinancialApiTest extends TestCase
             ->assertJsonPath('data.summary.reconciliation_rate', 100)
             ->assertJsonPath('data.recent_transactions.0.payer_name', 'Jane Wanjiku')
             ->assertJsonPath('data.channels.0.name', 'Till 847291');
+    }
+
+    public function test_payment_channels_are_tenant_scoped_and_preserve_transaction_history(): void
+    {
+        [$user, $business] = $this->createTenant();
+        [, $otherBusiness] = $this->createTenant();
+        Sanctum::actingAs($user);
+
+        $created = $this->postJson("/api/businesses/{$business->id}/payment-channels", [
+            'name' => 'Main Till',
+            'type' => 'mpesa_till',
+            'account_reference' => '847291',
+        ]);
+        $created->assertCreated()->assertJsonPath('data.is_active', true);
+        $channelId = $created->json('data.id');
+
+        $this->getJson("/api/businesses/{$business->id}/payment-channels")
+            ->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson("/api/businesses/{$otherBusiness->id}/payment-channels")->assertNotFound();
+        $this->patchJson("/api/businesses/{$otherBusiness->id}/payment-channels/{$channelId}", [
+            'is_active' => false,
+        ])->assertNotFound();
+
+        FinancialTransaction::create([
+            'business_id' => $business->id,
+            'payment_channel_id' => $channelId,
+            'source' => 'api',
+            'transaction_code' => 'QBKCHANNEL1',
+            'amount' => 1000,
+            'currency' => 'KES',
+            'status' => 'unmatched',
+            'occurred_at' => now()->subMinute(),
+        ]);
+
+        $this->patchJson("/api/businesses/{$business->id}/payment-channels/{$channelId}", [
+            'type' => 'bank',
+        ])->assertConflict();
+
+        $this->patchJson("/api/businesses/{$business->id}/payment-channels/{$channelId}", [
+            'is_active' => false,
+        ])->assertOk()->assertJsonPath('data.is_active', false);
+
+        $this->postJson("/api/businesses/{$business->id}/transactions", [
+            'payment_channel_id' => $channelId,
+            'amount' => 1200,
+            'occurred_at' => now()->toISOString(),
+        ])->assertUnprocessable();
+    }
+
+    public function test_daraja_c2b_callback_is_bound_to_the_channel_and_idempotent(): void
+    {
+        [$user, $business] = $this->createTenant();
+        $channel = PaymentChannel::create([
+            'business_id' => $business->id,
+            'name' => 'Main Paybill',
+            'type' => 'mpesa_paybill',
+            'account_reference' => '402100',
+            'is_active' => true,
+        ]);
+        config(['app.key' => 'test-daraja-signing-key']);
+
+        $payload = [
+            'TransactionType' => 'Pay Bill',
+            'TransID' => 'QBK9ABCDEF',
+            'TransTime' => now($business->timezone)->format('YmdHis'),
+            'TransAmount' => '1450',
+            'BusinessShortCode' => '402100',
+            'BillRefNumber' => 'INV-55',
+            'MSISDN' => '254712345678',
+            'FirstName' => 'Jane',
+            'MiddleName' => 'Wanjiku',
+            'LastName' => 'Njeri',
+        ];
+        $urls = app(DarajaCallbackUrl::class)->forChannel($channel);
+
+        Sanctum::actingAs($user);
+        $this->getJson("/api/businesses/{$business->id}/payment-channels/{$channel->id}/daraja-callback-urls")
+            ->assertOk()
+            ->assertJsonPath('data.validation_url', $urls['validation_url'])
+            ->assertJsonPath('data.confirmation_url', $urls['confirmation_url']);
+        auth()->logout();
+
+        $validation = $this->postJson($urls['validation_url'], $payload);
+        $validation->assertOk()->assertJsonPath('ResultCode', 0);
+        $this->assertDatabaseCount('financial_transactions', 0);
+
+        $confirmation = $this->postJson($urls['confirmation_url'], $payload);
+        $confirmation->assertOk()->assertJsonPath('ResultCode', 0);
+        $this->assertDatabaseCount('financial_transactions', 1);
+        $this->assertDatabaseHas('financial_transactions', [
+            'business_id' => $business->id,
+            'payment_channel_id' => $channel->id,
+            'source' => 'daraja_c2b',
+            'external_id' => 'QBK9ABCDEF',
+            'amount' => 1450,
+            'payer_name' => 'Jane Wanjiku Njeri',
+        ]);
+
+        $retry = $this->postJson($urls['confirmation_url'], $payload);
+        $retry->assertOk()->assertJsonPath('ResultCode', 0);
+        $this->assertDatabaseCount('financial_transactions', 1);
+
+        $invalidUrl = preg_replace(
+            '#/[a-f0-9]{64}/confirmation$#',
+            '/'.str_repeat('0', 64).'/confirmation',
+            $urls['confirmation_url'],
+        );
+        $this->postJson($invalidUrl, $payload)->assertNotFound();
+    }
+
+    public function test_daraja_callback_rejects_a_mismatched_business_shortcode(): void
+    {
+        [, $business] = $this->createTenant();
+        $channel = PaymentChannel::create([
+            'business_id' => $business->id,
+            'name' => 'Main Till',
+            'type' => 'mpesa_till',
+            'account_reference' => '847291',
+            'is_active' => true,
+        ]);
+        config(['app.key' => 'test-daraja-signing-key']);
+        $url = app(DarajaCallbackUrl::class)->forChannel($channel)['confirmation_url'];
+
+        $this->postJson($url, [
+            'TransID' => 'QBKWRONGCODE',
+            'TransTime' => now($business->timezone)->format('YmdHis'),
+            'TransAmount' => 500,
+            'BusinessShortCode' => '847292',
+        ])->assertOk()->assertJsonPath('ResultCode', 1);
+
+        $this->assertDatabaseCount('financial_transactions', 0);
     }
 
     /** @return array{User, Business} */

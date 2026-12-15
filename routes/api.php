@@ -2,10 +2,19 @@
 
 use App\Http\Controllers\Api\BusinessController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\DarajaCallbackController;
 use App\Http\Controllers\Api\FinancialTransactionController;
+use App\Http\Controllers\Api\PaymentChannelController;
 use App\Http\Controllers\Api\ReconciliationController;
 use App\Http\Controllers\Api\SaleController;
 use Illuminate\Support\Facades\Route;
+
+Route::post('/daraja/c2b/{channel}/{signature}/{kind}', DarajaCallbackController::class)
+    ->whereNumber('channel')
+    ->where('signature', '[a-f0-9]{64}')
+    ->whereIn('kind', ['validation', 'confirmation'])
+    ->middleware('throttle:600,1')
+    ->name('daraja.c2b.callback');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/businesses', [BusinessController::class, 'index']);
@@ -14,6 +23,10 @@ Route::middleware('auth:sanctum')->group(function () {
         ->middleware('business.member')
         ->group(function () {
             Route::get('/dashboard', [DashboardController::class, 'show']);
+            Route::get('/payment-channels', [PaymentChannelController::class, 'index']);
+            Route::post('/payment-channels', [PaymentChannelController::class, 'store']);
+            Route::patch('/payment-channels/{channel}', [PaymentChannelController::class, 'update']);
+            Route::get('/payment-channels/{channel}/daraja-callback-urls', [PaymentChannelController::class, 'darajaCallbackUrls']);
             Route::get('/sales', [SaleController::class, 'index']);
             Route::post('/sales', [SaleController::class, 'store']);
             Route::get('/transactions', [FinancialTransactionController::class, 'index']);

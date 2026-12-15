@@ -15,6 +15,14 @@ const range = ref('Today');
 const dashboard = ref(null);
 const loading = ref(false);
 const errorMessage = ref('');
+const paymentChannels = ref([]);
+const channelsLoading = ref(false);
+const channelSaving = ref(false);
+const channelError = ref('');
+const channelSuccess = ref('');
+const channelForm = ref({ name: '', type: 'mpesa_till', account_reference: '' });
+const callbackUrls = ref({});
+const selectedCallbackChannel = ref(null);
 const todayLabel = new Intl.DateTimeFormat('en-KE', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
 }).format(new Date()).toUpperCase();
@@ -33,6 +41,9 @@ const nav = [
     { label: 'Sales', icon: 'S' }, { label: 'Reconciliation', icon: '↳' },
     { label: 'Cash & expenses', icon: 'C' }, { label: 'Reports', icon: 'R' },
 ];
+const channelTypeLabels = {
+    mpesa_till: 'M-Pesa Till', mpesa_paybill: 'M-Pesa Paybill', bank: 'Bank transfer', cash: 'Cash',
+};
 
 const money = value => new Intl.NumberFormat('en-KE', {
     style: 'currency', currency: currency.value, maximumFractionDigits: 0,
@@ -109,6 +120,94 @@ async function loadDashboard() {
     }
 }
 
+async function navigate(label) {
+    active.value = label;
+
+    if (label === 'Payment channels') {
+        await loadPaymentChannels();
+    }
+}
+
+async function loadPaymentChannels() {
+    channelsLoading.value = true;
+    channelError.value = '';
+
+    try {
+        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels`);
+        paymentChannels.value = response.data.data;
+    } catch {
+        channelError.value = 'We could not load payment channels. Please try again.';
+    } finally {
+        channelsLoading.value = false;
+    }
+}
+
+async function createPaymentChannel() {
+    channelSaving.value = true;
+    channelError.value = '';
+    channelSuccess.value = '';
+
+    try {
+        const payload = { ...channelForm.value };
+        payload.name = payload.name.trim();
+        payload.account_reference = payload.account_reference.trim() || null;
+        const response = await axios.post(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels`, payload);
+        paymentChannels.value.push(response.data.data);
+        channelForm.value = { name: '', type: 'mpesa_till', account_reference: '' };
+        channelSuccess.value = 'Payment channel added.';
+    } catch (error) {
+        channelError.value = error.response?.data?.errors
+            ? Object.values(error.response.data.errors).flat().join(' ')
+            : error.response?.data?.message || 'We could not save this payment channel.';
+    } finally {
+        channelSaving.value = false;
+    }
+}
+
+async function togglePaymentChannel(channel) {
+    channelError.value = '';
+    channelSuccess.value = '';
+
+    try {
+        const response = await axios.patch(
+            `/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels/${channel.id}`,
+            { is_active: !channel.is_active },
+        );
+        Object.assign(channel, response.data.data);
+        channelSuccess.value = channel.is_active ? 'Payment channel enabled.' : 'Payment channel disabled.';
+    } catch (error) {
+        channelError.value = error.response?.data?.message || 'We could not update this payment channel.';
+    }
+}
+
+async function showDarajaUrls(channel) {
+    if (selectedCallbackChannel.value === channel.id) {
+        selectedCallbackChannel.value = null;
+        return;
+    }
+
+    selectedCallbackChannel.value = channel.id;
+    if (callbackUrls.value[channel.id]) return;
+
+    channelError.value = '';
+    try {
+        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels/${channel.id}/daraja-callback-urls`);
+        callbackUrls.value[channel.id] = response.data.data;
+    } catch (error) {
+        selectedCallbackChannel.value = null;
+        channelError.value = error.response?.data?.message || 'Could not create callback URLs for this channel.';
+    }
+}
+
+async function copyCallbackUrl(value) {
+    try {
+        await navigator.clipboard.writeText(value);
+        channelSuccess.value = 'Callback URL copied.';
+    } catch {
+        channelSuccess.value = 'Select and copy the callback URL from the field.';
+    }
+}
+
 onMounted(loadDashboard);
 watch(period, loadDashboard);
 </script>
@@ -121,7 +220,7 @@ watch(period, loadDashboard);
             <button class="business-switch"><span class="business-icon">{{ businessName.slice(0, 1).toUpperCase() }}</span><span class="business-name">{{ businessName }}<small>Business account</small></span><span class="chevron">v</span></button>
             <div class="nav-label">MENU</div>
             <nav>
-                <button v-for="item in nav" :key="item.label" :class="['nav-item', { selected: active === item.label }]" @click="active = item.label">
+                <button v-for="item in nav" :key="item.label" :class="['nav-item', { selected: active === item.label }]" @click="navigate(item.label)">
                     <span class="nav-icon">{{ item.icon }}</span>{{ item.label }}
                     <span v-if="item.label === 'Transactions' && summary.transaction_count" class="nav-count">{{ summary.transaction_count }}</span>
                     <span v-if="item.label === 'Reconciliation' && summary.attention_count" class="nav-count">{{ summary.attention_count }}</span>
@@ -129,7 +228,7 @@ watch(period, loadDashboard);
             </nav>
             <div class="nav-label manage-label">MANAGE</div>
             <nav>
-                <button class="nav-item"><span class="nav-icon">P</span>Payment channels</button>
+                <button class="nav-item" :class="{ selected: active === 'Payment channels' }" @click="navigate('Payment channels')"><span class="nav-icon">P</span>Payment channels</button>
                 <button class="nav-item"><span class="nav-icon">T</span>Team members</button>
                 <button class="nav-item"><span class="nav-icon">*</span>Settings</button>
             </nav>
@@ -148,6 +247,46 @@ watch(period, loadDashboard);
                 <div class="top-actions"><div class="sync-status"><i></i> Workspace data</div><span class="top-divider"></span><span class="avatar top-avatar">{{ initials(userName) }}</span></div>
             </header>
             <div class="content">
+                <template v-if="active === 'Payment channels'">
+                    <section class="welcome-row channel-welcome"><div><div class="eyebrow">BUSINESS SETTINGS</div><h1>Payment channels</h1><p>Manage the ways money reaches your business.</p></div><button class="outline-button" @click="navigate('Overview')">Back to overview</button></section>
+                    <div v-if="channelError" class="dashboard-error" role="alert"><span>{{ channelError }}</span><button @click="loadPaymentChannels">Retry</button></div>
+                    <div v-if="channelSuccess" class="channel-success" role="status">{{ channelSuccess }}</div>
+                    <section class="channel-management-grid">
+                        <article class="panel channel-form-panel">
+                            <div class="panel-heading"><div><h2>Add a payment channel</h2><p>Connect a Till, Paybill, bank, or cash drawer.</p></div></div>
+                            <form class="channel-form" @submit.prevent="createPaymentChannel">
+                                <label>Channel type<select v-model="channelForm.type" required><option value="mpesa_till">M-Pesa Till</option><option value="mpesa_paybill">M-Pesa Paybill</option><option value="bank">Bank transfer</option><option value="cash">Cash</option></select></label>
+                                <label>Display name<input v-model="channelForm.name" maxlength="120" placeholder="e.g. Westlands Till" required></label>
+                                <label v-if="channelForm.type !== 'cash'">{{ channelForm.type === 'mpesa_till' ? 'Till number' : channelForm.type === 'mpesa_paybill' ? 'Paybill number' : 'Account reference' }}<input v-model="channelForm.account_reference" maxlength="100" :required="channelForm.type.startsWith('mpesa_')" placeholder="Enter account reference"></label>
+                                <p class="channel-form-note">No credentials are entered here. Daraja API credentials stay on the server.</p>
+                                <button class="submit-button" type="submit" :disabled="channelSaving">{{ channelSaving ? 'Saving…' : 'Add channel' }}</button>
+                            </form>
+                        </article>
+                        <article class="panel channel-list-panel">
+                            <div class="panel-heading"><div><h2>Your channels</h2><p>Disable channels temporarily without losing history.</p></div><span class="channel-count">{{ paymentChannels.length }}</span></div>
+                            <div v-if="channelsLoading" class="channel-list-state">Loading payment channels…</div>
+                            <div v-else-if="!paymentChannels.length" class="channel-list-state">No channels yet. Add one to start organizing incoming payments.</div>
+                            <div v-else class="channel-list">
+                                <template v-for="channel in paymentChannels" :key="channel.id">
+                                    <div class="channel-row">
+                                        <span :class="['channel-type-icon', channel.type]">{{ channel.type.startsWith('mpesa_') ? 'M' : channel.type === 'cash' ? '$' : 'B' }}</span>
+                                        <div class="channel-row-info"><strong>{{ channel.name }}</strong><small>{{ channelTypeLabels[channel.type] }}<template v-if="channel.account_reference"> · {{ channel.account_reference }}</template></small><small>{{ channel.financial_transactions_count }} recorded transactions</small></div>
+                                        <button v-if="channel.type.startsWith('mpesa_')" class="channel-callback-button" @click="showDarajaUrls(channel)">{{ selectedCallbackChannel === channel.id ? 'Hide URLs' : 'Callback URLs' }}</button>
+                                        <span :class="['channel-state', channel.is_active ? 'active' : 'inactive']"><i></i>{{ channel.is_active ? 'Active' : 'Disabled' }}</span>
+                                        <button :class="['channel-toggle', { disable: channel.is_active }]" @click="togglePaymentChannel(channel)">{{ channel.is_active ? 'Disable' : 'Enable' }}</button>
+                                    </div>
+                                    <div v-if="selectedCallbackChannel === channel.id && callbackUrls[channel.id]" class="callback-url-box">
+                                        <p>Register these signed URLs in the Daraja portal. Set APP_URL to your public HTTPS domain first, and keep the URLs private.</p>
+                                        <label>Validation URL<div><input readonly :value="callbackUrls[channel.id].validation_url"><button @click="copyCallbackUrl(callbackUrls[channel.id].validation_url)">Copy</button></div></label>
+                                        <label>Confirmation URL<div><input readonly :value="callbackUrls[channel.id].confirmation_url"><button @click="copyCallbackUrl(callbackUrls[channel.id].confirmation_url)">Copy</button></div></label>
+                                    </div>
+                                </template>
+                            </div>
+                        </article>
+                    </section>
+                    <footer>© {{ year }} TillSync <span>·</span> Made for Kenyan businesses</footer>
+                </template>
+                <template v-else>
                 <section class="welcome-row">
                     <div><div class="eyebrow">{{ todayLabel }} <span class="sun">*</span></div><h1>Good morning, {{ userName.split(' ')[0] }} <span>*</span></h1><p>Here's what's happening with your business today.</p></div>
                     <button class="outline-button" @click="range = range === 'Today' ? 'This week' : 'Today'"><span>#</span> {{ range }} <span class="chevron">v</span></button>
@@ -185,6 +324,7 @@ watch(period, loadDashboard);
                     <div class="table-footer"><span>Showing <strong>{{ transactions.length }}</strong> recent transactions</span><span v-if="loading">Refreshing…</span></div>
                 </section>
                 <footer>© {{ year }} TillSync <span>·</span> Made for Kenyan businesses <span class="footer-right">Need help? <a href="#">Talk to our team</a></span></footer>
+                </template>
             </div>
         </main>
     </div>
