@@ -35,9 +35,15 @@ const channelPie = computed(() => {
 });
 const money = value => new Intl.NumberFormat('en-KE', { style: 'currency', currency: props.currency, maximumFractionDigits: 0 }).format(Number(value || 0));
 const barHeight = value => `${Number(value) > 0 ? Math.max(3, Number(value) / chartMaximum.value * 145) : 0}px`;
-const rangeLabel = computed(() => report.value.range?.from === report.value.range?.to
-    ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'long', timeZone: businessTimezone.value }).format(new Date(`${report.value.range.from}T12:00:00`))
-    : `${report.value.range?.from || ''} to ${report.value.range?.to || ''}`);
+const rangeLabel = computed(() => {
+    const from = report.value.range?.from;
+    const to = report.value.range?.to;
+    if (!from || !to) return date.value;
+    if (from === to) {
+        return new Intl.DateTimeFormat('en-KE', { dateStyle: 'long', timeZone: businessTimezone.value }).format(new Date(`${from}T12:00:00`));
+    }
+    return `${from} to ${to}`;
+});
 
 function csvCell(value) {
     let text = String(value ?? '');

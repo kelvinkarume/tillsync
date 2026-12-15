@@ -60,13 +60,13 @@ async function loadTransactions() {
             axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels`),
         ]);
         transactions.value = transactionResponse.data.data;
-        page.value = transactionResponse.data.meta.current_page;
-        lastPage.value = transactionResponse.data.meta.last_page;
-        perPage.value = transactionResponse.data.meta.per_page;
-        totalTransactions.value = transactionResponse.data.meta.total;
+        page.value = transactionResponse.data.current_page;
+        lastPage.value = transactionResponse.data.last_page;
+        perPage.value = transactionResponse.data.per_page;
+        totalTransactions.value = transactionResponse.data.total;
         channels.value = channelResponse.data.data.filter(channel => channel.is_active);
-    } catch {
-        errorMessage.value = 'Could not load transactions or payment channels. Please try again.';
+    } catch (error) {
+        errorMessage.value = error.response?.data?.message || 'Could not load transactions or payment channels. Please try again.';
     } finally {
         loading.value = false;
     }

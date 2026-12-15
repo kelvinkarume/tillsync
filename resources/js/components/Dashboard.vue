@@ -1,17 +1,33 @@
 <script setup>
 import axios from 'axios';
-import { computed, defineAsyncComponent, onMounted, onUnmounted, provide, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, defineComponent, h, onMounted, onUnmounted, provide, ref, watch } from 'vue';
 
-const SalesPage = defineAsyncComponent(() => import('./SalesPage.vue'));
-const TransactionsPage = defineAsyncComponent(() => import('./TransactionsPage.vue'));
-const ReconciliationPage = defineAsyncComponent(() => import('./ReconciliationPage.vue'));
-const ExpensesPage = defineAsyncComponent(() => import('./ExpensesPage.vue'));
-const DailyClosingPage = defineAsyncComponent(() => import('./DailyClosingPage.vue'));
-const ReportsPage = defineAsyncComponent(() => import('./ReportsPage.vue'));
-const TeamMembersPage = defineAsyncComponent(() => import('./TeamMembersPage.vue'));
-const ActivityLogPage = defineAsyncComponent(() => import('./ActivityLogPage.vue'));
-const NotificationsPage = defineAsyncComponent(() => import('./NotificationsPage.vue'));
-const BillingPage = defineAsyncComponent(() => import('./BillingPage.vue'));
+const PageChunkLoading = defineComponent({
+    setup: () => () => h('section', { class: 'module-page-load-state', role: 'status' }, 'Loading section…'),
+});
+const PageChunkError = defineComponent({
+    setup: () => () => h('section', { class: 'module-page-load-state module-page-load-error', role: 'alert' }, 'This section could not load. Refresh the page to try again.'),
+});
+const asyncPage = loader => defineAsyncComponent({
+    loader,
+    loadingComponent: PageChunkLoading,
+    errorComponent: PageChunkError,
+    delay: 0,
+    timeout: 15000,
+    onError(error, retry, fail, attempts) {
+        if (attempts < 3) retry();
+        else fail();
+    },
+});
+const SalesPage = asyncPage(() => import('./SalesPage.vue'));
+const TransactionsPage = asyncPage(() => import('./TransactionsPage.vue'));
+const ReconciliationPage = asyncPage(() => import('./ReconciliationPage.vue'));
+const ExpensesPage = asyncPage(() => import('./ExpensesPage.vue'));
+const DailyClosingPage = asyncPage(() => import('./DailyClosingPage.vue'));
+const ReportsPage = asyncPage(() => import('./ReportsPage.vue'));
+const TeamMembersPage = asyncPage(() => import('./TeamMembersPage.vue'));
+const NotificationsPage = asyncPage(() => import('./NotificationsPage.vue'));
+const BillingPage = asyncPage(() => import('./BillingPage.vue'));
 const ModuleDataCharts = defineAsyncComponent(() => import('./ModuleDataCharts.vue'));
 
 const props = defineProps({
@@ -358,19 +374,22 @@ watch(period, loadDashboard);
             <div class="nav-label">MENU</div>
             <nav>
                 <button v-for="item in nav" :key="item.label" :class="['nav-item', { selected: active === item.label }]" @click="navigate(item.label)">
-                    <span class="nav-icon">{{ item.icon }}</span>{{ item.label }}
+                    {{ item.label }}
                     <span v-if="item.label === 'Transactions' && summary.transaction_count" class="nav-count">{{ summary.transaction_count }}</span>
                     <span v-if="item.label === 'Reconciliation' && summary.attention_count" class="nav-count">{{ summary.attention_count }}</span>
                 </button>
             </nav>
             <div class="nav-label manage-label">MANAGE</div>
             <nav>
-                <button class="nav-item" :class="{ selected: active === 'Payment channels' }" @click="navigate('Payment channels')"><span class="nav-icon">P</span>Payment channels</button>
-                <button class="nav-item" :class="{ selected: active === 'Team members' }" @click="navigate('Team members')"><span class="nav-icon">T</span>Team members</button>
-                <button class="nav-item" :class="{ selected: active === 'Activity log' }" @click="navigate('Activity log')"><span class="nav-icon">A</span>Activity log</button>
-                <button class="nav-item" :class="{ selected: active === 'Notifications' }" @click="navigate('Notifications')"><span class="nav-icon">N</span>Notifications<span v-if="notificationCount" class="nav-count">{{ notificationCount }}</span></button>
-                <button v-if="userRole === 'owner'" class="nav-item" :class="{ selected: active === 'Subscription & billing' }" @click="navigate('Subscription & billing')"><span class="nav-icon">$</span>Subscription & billing</button>
-                <button v-if="['owner', 'manager'].includes(userRole)" class="nav-item" :class="{ selected: active === 'Settings' }" @click="navigate('Settings')"><span class="nav-icon">*</span>Settings</button>
+                <button class="nav-item" :class="{ selected: active === 'Payment channels' }" @click="navigate('Payment channels')">Payment channels</button>
+                <button class="nav-item" :class="{ selected: active === 'Team members' }" @click="navigate('Team members')">Team members</button>
+                <form class="sidebar-logout-form" method="post" action="/logout">
+                    <input type="hidden" name="_token" :value="csrfToken">
+                    <button class="nav-item sidebar-logout" type="submit">Logout</button>
+                </form>
+                <button class="nav-item" :class="{ selected: active === 'Notifications' }" @click="navigate('Notifications')">Notifications<span v-if="notificationCount" class="nav-count">{{ notificationCount }}</span></button>
+                <button v-if="userRole === 'owner'" class="nav-item" :class="{ selected: active === 'Subscription & billing' }" @click="navigate('Subscription & billing')">Subscription & billing</button>
+                <button v-if="['owner', 'manager'].includes(userRole)" class="nav-item" :class="{ selected: active === 'Settings' }" @click="navigate('Settings')">Settings</button>
             </nav>
             <div class="sidebar-bottom">
                 <div class="help-card"><span class="help-icon">?</span><strong>Need a hand?</strong><p>Our team is here to help you get the most out of TillSync.</p><a href="#">Visit help centre <span>↗</span></a></div>
@@ -486,10 +505,6 @@ watch(period, loadDashboard);
                     :business-id="businessId"
                     :user-role="userRole"
                 />
-                <ActivityLogPage
-                    v-else-if="active === 'Activity log'"
-                    :business-id="businessId"
-                />
                 <NotificationsPage
                     v-else-if="active === 'Notifications'"
                     :business-id="businessId"
@@ -510,10 +525,10 @@ watch(period, loadDashboard);
                 <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadDashboard">Retry</button></div>
 
                 <section class="metric-grid" :aria-busy="loading">
-                    <article class="metric-card"><div class="metric-top"><span>Money received</span><span class="metric-icon mint">v</span></div><div class="metric-value">{{ money(summary.received_total) }}</div><div class="metric-foot"><span>{{ range === 'Today' ? 'Today' : 'This week' }}</span><span>recorded payments</span></div></article>
-                    <article class="metric-card"><div class="metric-top"><span>Transactions</span><span class="metric-icon lilac">&harr;</span></div><div class="metric-value">{{ summary.transaction_count }}</div><div class="metric-foot"><span>{{ range === 'Today' ? 'Today' : 'This week' }}</span><span>payment records</span></div></article>
-                    <article class="metric-card"><div class="metric-top"><span>Reconciled</span><span class="metric-icon green">&#10003;</span></div><div class="metric-value">{{ percent(summary.reconciliation_rate) }}</div><div class="reconcile-track"><span :style="{ width: `${summary.reconciliation_rate}%` }"></span></div><div class="metric-foot"><span>{{ summary.matched_count }} of {{ summary.transaction_count }} matched</span><span class="foot-right">{{ summary.attention_count }} to review</span></div></article>
-                    <article class="metric-card"><div class="metric-top"><span>Cash collected</span><span class="metric-icon peach">$</span></div><div class="metric-value">{{ money(summary.cash_total) }}</div><div class="metric-foot"><span>{{ summary.cash_count }} cash payments</span><span class="cash-pill">{{ range }}</span></div></article>
+                    <article class="metric-card"><div class="metric-top"><span>Money received</span></div><div class="metric-value">{{ money(summary.received_total) }}</div><div class="metric-foot"><span>{{ range === 'Today' ? 'Today' : 'This week' }}</span><span>recorded payments</span></div></article>
+                    <article class="metric-card"><div class="metric-top"><span>Transactions</span></div><div class="metric-value">{{ summary.transaction_count }}</div><div class="metric-foot"><span>{{ range === 'Today' ? 'Today' : 'This week' }}</span><span>payment records</span></div></article>
+                    <article class="metric-card"><div class="metric-top"><span>Reconciled</span></div><div class="metric-value">{{ percent(summary.reconciliation_rate) }}</div><div class="reconcile-track"><span :style="{ width: `${summary.reconciliation_rate}%` }"></span></div><div class="metric-foot"><span>{{ summary.matched_count }} of {{ summary.transaction_count }} matched</span><span class="foot-right">{{ summary.attention_count }} to review</span></div></article>
+                    <article class="metric-card"><div class="metric-top"><span>Cash collected</span></div><div class="metric-value">{{ money(summary.cash_total) }}</div><div class="metric-foot"><span>{{ summary.cash_count }} cash payments</span><span class="cash-pill">{{ range }}</span></div></article>
                 </section>
 
                 <section class="middle-grid">

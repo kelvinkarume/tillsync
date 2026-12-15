@@ -50,12 +50,12 @@ async function loadSales() {
     try {
         const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/sales`, { params: { page: page.value } });
         sales.value = response.data.data;
-        page.value = response.data.meta.current_page;
-        lastPage.value = response.data.meta.last_page;
-        perPage.value = response.data.meta.per_page;
-        totalSales.value = response.data.meta.total;
-    } catch {
-        errorMessage.value = 'Could not load sales. Please try again.';
+        page.value = response.data.current_page;
+        lastPage.value = response.data.last_page;
+        perPage.value = response.data.per_page;
+        totalSales.value = response.data.total;
+    } catch (error) {
+        errorMessage.value = error.response?.data?.message || 'Could not load sales. Please try again.';
     } finally {
         loading.value = false;
     }
