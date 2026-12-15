@@ -9,6 +9,10 @@ defineEmits(['open-channels']);
 const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' }, userRole: { type: String, default: 'cashier' } });
 const canCorrect = computed(() => ['owner', 'manager', 'accountant'].includes(props.userRole));
 const transactions = ref([]);
+const page = ref(1);
+const lastPage = ref(1);
+const perPage = ref(25);
+const totalTransactions = ref(0);
 const channels = ref([]);
 const loading = ref(false);
 const saving = ref(false);
@@ -51,10 +55,14 @@ async function loadTransactions() {
 
     try {
         const [transactionResponse, channelResponse] = await Promise.all([
-            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/transactions`),
+            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/transactions`, { params: { page: page.value } }),
             axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels`),
         ]);
         transactions.value = transactionResponse.data.data;
+        page.value = transactionResponse.data.meta.current_page;
+        lastPage.value = transactionResponse.data.meta.last_page;
+        perPage.value = transactionResponse.data.meta.per_page;
+        totalTransactions.value = transactionResponse.data.meta.total;
         channels.value = channelResponse.data.data.filter(channel => channel.is_active);
     } catch {
         errorMessage.value = 'Could not load transactions or payment channels. Please try again.';
@@ -81,7 +89,7 @@ async function saveTransaction() {
             },
             { headers: { 'Idempotency-Key': idempotencyKey.value } },
         );
-        transactions.value = [response.data.data, ...transactions.value].slice(0, 25);
+        page.value = 1;
         form.value = { payment_channel_id: '', transaction_code: '', amount: '', payer_name: '', payer_phone: '', occurred_at: nairobiDateTime() };
         idempotencyKey.value = newIdempotencyKey();
         successMessage.value = response.data.data.status === 'matched'
@@ -129,7 +137,7 @@ onMounted(loadTransactions);
                     <tr v-if="!loading && !transactions.length"><td colspan="6" class="empty-state">No transactions recorded yet.</td></tr>
                     <tr v-if="loading"><td colspan="6" class="empty-state">Loading transactions…</td></tr>
                 </tbody></table></div>
-                <div class="table-footer"><span>Showing <strong>{{ transactions.length }}</strong> transactions</span></div>
+                <div class="table-footer paginated-table-footer"><span>Showing <strong>{{ totalTransactions ? (page - 1) * perPage + 1 : 0 }}–{{ Math.min(page * perPage, totalTransactions) }}</strong> of {{ totalTransactions }} transactions</span><div class="page-controls"><button class="refresh-button" :disabled="page <= 1 || loading" @click="page--; loadTransactions()">Previous</button><span>Page {{ page }} of {{ lastPage }}</span><button class="refresh-button" :disabled="page >= lastPage || loading" @click="page++; loadTransactions()">Next</button></div></div>
             </section>
         </div>
     </section>

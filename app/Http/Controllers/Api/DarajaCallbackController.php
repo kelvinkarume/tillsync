@@ -32,6 +32,7 @@ class DarajaCallbackController extends Controller
         abort_unless(
             $paymentChannel
                 && in_array($paymentChannel->type, ['mpesa_till', 'mpesa_paybill'], true)
+                && $paymentChannel->is_active
                 && hash_equals($callbackUrls->signature($paymentChannel), $signature),
             404,
         );

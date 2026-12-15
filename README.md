@@ -51,6 +51,12 @@ The authenticated API currently supports:
 
 Requests use Sanctum authentication. Business membership is checked for every business-scoped route. New sales and payment records trigger matching when there is one exact-amount sale within 24 hours of the payment; multiple possible sales go to `review`. Send an `Idempotency-Key` header when retrying payment creation. Reuse of a key with changed request data returns `409 Conflict`. Automated API and matching coverage is in `tests/Feature/FinancialApiTest.php`.
 
+## Security and deployment
+
+Laravel query builder bindings are used for request values; raw SQL expressions in reports and dashboards are fixed allow-listed expressions selected by database driver. Keep user data out of SQL fragments and use validated allow-lists for any future dynamic sort or filter expressions. Business-scoped queries must continue to be rooted in the authorized business relation.
+
+The app adds browser security headers and a production Content Security Policy. Login, registration, business writes, and authenticated API traffic use named rate limits backed by Laravel's cache. In production, configure a shared Redis or database cache across application instances, serve the app only over HTTPS, set `APP_ENV=production`, keep `APP_DEBUG=false`, generate a unique `APP_KEY`, and use secure session cookies. Set trusted proxy configuration to the actual load balancer addresses when TLS terminates before Laravel. Never commit `.env` or Daraja credentials. A CDN or WAF is still needed to absorb distributed denial-of-service and rotating-proxy bot traffic; application rate limits cannot guarantee protection against those attacks.
+
 Payment channels are deactivated rather than deleted so transaction history remains available. A channel's type cannot change after it has recorded transactions. Daraja credentials are not stored in payment channel records.
 
 Automatic and manual reconciliation decisions are written to immutable audit logs. Manual matching is limited to sales in the same business with the same amount; the actor and reason are recorded.

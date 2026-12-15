@@ -16,6 +16,7 @@
         @if ($errors->any())<div class="alert">Please check the details below and try again.</div>@endif
         <form method="post" action="{{ route('register.store') }}">
             @csrf
+            <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden"><label for="website">Leave this field empty</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
             <div class="field"><label for="name">Your name</label><input id="name" name="name" value="{{ old('name') }}" autocomplete="name" required>@error('name')<div class="error">{{ $message }}</div>@enderror</div>
             <div class="field"><label for="business_name">Business name</label><input id="business_name" name="business_name" value="{{ old('business_name') }}" autocomplete="organization" required>@error('business_name')<div class="error">{{ $message }}</div>@enderror</div>
             <div class="row"><div class="field"><label for="email">Email address</label><input id="email" type="email" name="email" value="{{ old('email') }}" autocomplete="email" required>@error('email')<div class="error">{{ $message }}</div>@enderror</div><div class="field"><label for="phone">Phone number <span style="font-weight:400;color:#9aa7a0">(optional)</span></label><input id="phone" name="phone" value="{{ old('phone') }}" autocomplete="tel">@error('phone')<div class="error">{{ $message }}</div>@enderror</div></div>

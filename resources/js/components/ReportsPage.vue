@@ -37,6 +37,47 @@ const rangeLabel = computed(() => report.value.range?.from === report.value.rang
     ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'long', timeZone: 'Africa/Nairobi' }).format(new Date(`${report.value.range.from}T12:00:00`))
     : `${report.value.range?.from || ''} to ${report.value.range?.to || ''}`);
 
+function csvCell(value) {
+    let text = String(value ?? '');
+    if (/^[\s]*[=+@-]/.test(text)) text = `'${text}`;
+    return `"${text.replaceAll('"', '""')}"`;
+}
+
+function exportCsv() {
+    const rows = [
+        ['TillSync financial report'],
+        ['Period', label.value],
+        ['Date range', rangeLabel.value],
+        ['Currency', props.currency],
+        [],
+        ['Summary', 'Value'],
+        ['Sales total', Number(summary.value.sales_total || 0)],
+        ['Sales count', Number(summary.value.sales_count || 0)],
+        ['Payments total', Number(summary.value.payments_total || 0)],
+        ['Payments count', Number(summary.value.payments_count || 0)],
+        ['Expenses total', Number(summary.value.expenses_total || 0)],
+        ['Expenses count', Number(summary.value.expenses_count || 0)],
+        ['Net after expenses', Number(summary.value.net_after_expenses || 0)],
+        ['Reconciliation rate (%)', Number(summary.value.reconciliation_rate || 0)],
+        ['Payments needing attention', Number(summary.value.attention_count || 0)],
+        [],
+        ['Activity', 'Sales', 'Payments', 'Expenses'],
+        ...trend.value.map(point => [point.label, Number(point.sales || 0), Number(point.payments || 0), Number(point.expenses || 0)]),
+        [],
+        ['Payment channel', 'Transaction count', 'Amount'],
+        ...channels.value.map(channel => [channel.name, Number(channel.count || 0), Number(channel.amount || 0)]),
+    ];
+    const csv = `\uFEFF${rows.map(row => row.map(csvCell).join(',')).join('\r\n')}`;
+    const blobUrl = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = `tillsync-${period.value}-report-${report.value.range?.from || date.value}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(blobUrl);
+}
+
 async function loadReport() {
     loading.value = true;
     errorMessage.value = '';
@@ -56,7 +97,7 @@ watch([period, date], loadReport);
 
 <template>
     <section class="module-page reports-page">
-        <header class="module-header"><div><div class="eyebrow">BUSINESS PERFORMANCE</div><h1>Reports</h1><p>{{ label }} financial activity · {{ rangeLabel }}</p></div><div class="report-filters"><select v-model="period" class="period-select" aria-label="Report period"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select><input v-model="date" class="report-date" type="date" :max="maxDate" aria-label="Choose report date"></div></header>
+        <header class="module-header"><div><div class="eyebrow">BUSINESS PERFORMANCE</div><h1>Reports</h1><p>{{ label }} financial activity · {{ rangeLabel }}</p></div><div class="report-filters"><select v-model="period" class="period-select" aria-label="Report period"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select><input v-model="date" class="report-date" type="date" :max="maxDate" aria-label="Choose report date"><button class="refresh-button report-export-button" :disabled="loading" @click="exportCsv">Export CSV</button></div></header>
         <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadReport">Retry</button></div>
         <section class="report-metric-grid">
             <article class="metric-card"><div class="metric-top"><span>Sales recorded</span><span class="metric-icon mint">S</span></div><div class="metric-value">{{ money(summary.sales_total) }}</div><div class="metric-foot"><span>{{ summary.sales_count || 0 }} records</span></div></article>

@@ -6,6 +6,8 @@ import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' } });
 const queue = ref([]);
+const queuePagination = ref({ current_page: 1, last_page: 1, per_page: 25, total: 0 });
+const page = ref(1);
 const auditLogs = ref([]);
 const selectedSales = ref({});
 const reasons = ref({});
@@ -34,8 +36,10 @@ async function loadQueue() {
     errorMessage.value = '';
 
     try {
-        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/reconciliation`);
-        queue.value = response.data.data.transactions;
+        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/reconciliation`, { params: { page: page.value } });
+        queue.value = response.data.data.transactions.data;
+        queuePagination.value = response.data.data.transactions;
+        page.value = response.data.data.transactions.current_page;
         auditLogs.value = response.data.data.audit_logs;
     } catch {
         errorMessage.value = 'Could not load the reconciliation queue. Please try again.';
@@ -53,6 +57,7 @@ async function runMatching() {
         const response = await axios.post(`/api/businesses/${encodeURIComponent(props.businessId)}/reconciliation/run`);
         const result = response.data.data;
         successMessage.value = `Matching complete: ${result.matched} matched, ${result.needs_review} sent for review, ${result.unmatched} still unmatched.`;
+        page.value = 1;
         await loadQueue();
     } catch (error) {
         errorMessage.value = error.response?.data?.message || 'Could not run reconciliation. Please try again.';
@@ -74,6 +79,7 @@ async function matchPayment(transaction) {
         successMessage.value = `Payment ${transaction.transaction_code || `#${transaction.id}`} matched. The action is in the audit log.`;
         delete selectedSales.value[transaction.id];
         delete reasons.value[transaction.id];
+        page.value = 1;
         await loadQueue();
     } catch (error) {
         errorMessage.value = error.response?.data?.errors
@@ -95,7 +101,7 @@ onMounted(loadQueue);
         <ModuleDataCharts title="Open payments by status" description="Unmatched and review payments awaiting reconciliation" :bars="queueStatusChart" :slices="queueChannelChart" :currency="currency" format="money" />
 
         <section class="panel reconciliation-queue-panel">
-            <div class="panel-heading"><div><h2>Needs review <span class="queue-count">{{ queue.length }}</span></h2><p>Only exact-amount sales are offered for manual matching.</p></div><button class="refresh-button" @click="loadQueue">Refresh</button></div>
+            <div class="panel-heading"><div><h2>Needs review <span class="queue-count">{{ queuePagination.total }}</span></h2><p>Only exact-amount sales are offered for manual matching.</p></div><button class="refresh-button" @click="loadQueue">Refresh</button></div>
             <div v-if="loading" class="channel-list-state">Loading reconciliation queue…</div>
             <div v-else-if="!queue.length" class="channel-list-state queue-empty">All recent payments are reconciled. New unmatched payments will appear here.</div>
             <div v-else class="reconciliation-list">
@@ -118,6 +124,7 @@ onMounted(loadQueue);
                     <p v-else class="no-candidates">No unpaired sale with this exact amount was found. Add the sale first, then refresh.</p>
                 </article>
             </div>
+            <div v-if="queuePagination.total" class="table-footer paginated-table-footer"><span>Showing <strong>{{ (page - 1) * queuePagination.per_page + 1 }}–{{ Math.min(page * queuePagination.per_page, queuePagination.total) }}</strong> of {{ queuePagination.total }} open payments</span><div class="page-controls"><button class="refresh-button" :disabled="page <= 1 || loading" @click="page--; loadQueue()">Previous</button><span>Page {{ page }} of {{ queuePagination.last_page }}</span><button class="refresh-button" :disabled="page >= queuePagination.last_page || loading" @click="page++; loadQueue()">Next</button></div></div>
         </section>
 
         <section class="panel audit-panel">

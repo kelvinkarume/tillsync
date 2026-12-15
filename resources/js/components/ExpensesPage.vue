@@ -10,6 +10,8 @@ const canCorrect = computed(() => ['owner', 'manager', 'accountant'].includes(pr
 const expenseData = ref({ summary: { count: 0, total: 0 }, expenses: [] });
 const channels = ref([]);
 const period = ref('month');
+const page = ref(1);
+const expensePagination = ref({ current_page: 1, last_page: 1, per_page: 25, total: 0 });
 const loading = ref(false);
 const saving = ref(false);
 const errorMessage = ref('');
@@ -56,10 +58,13 @@ async function loadExpenses() {
 
     try {
         const [expenseResponse, channelResponse] = await Promise.all([
-            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/expenses`, { params: { period: period.value } }),
+            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/expenses`, { params: { period: period.value, page: page.value } }),
             axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels`),
         ]);
-        expenseData.value = expenseResponse.data.data;
+        const payload = expenseResponse.data.data;
+        expenseData.value = { ...payload, expenses: payload.expenses.data };
+        expensePagination.value = payload.expenses;
+        page.value = payload.expenses.current_page;
         channels.value = channelResponse.data.data.filter(channel => channel.is_active);
     } catch {
         errorMessage.value = 'Could not load expenses and payment channels. Please try again.';
@@ -81,6 +86,7 @@ async function saveExpense() {
             incurred_at: `${form.value.incurred_at.replace('T', ' ')}:00`,
             receipt_reference: form.value.receipt_reference.trim() || null,
         });
+        page.value = 1;
         form.value = { category: 'supplies', description: '', amount: '', payment_channel_id: '', receipt_reference: '', incurred_at: nairobiDateTime() };
         successMessage.value = 'Expense saved and added to the audit log.';
         await loadExpenses();
@@ -94,7 +100,7 @@ async function saveExpense() {
 }
 
 onMounted(loadExpenses);
-watch(period, loadExpenses);
+watch(period, () => { page.value = 1; loadExpenses(); });
 </script>
 
 <template>
@@ -102,7 +108,7 @@ watch(period, loadExpenses);
         <header class="module-header"><div><div class="eyebrow">CASH & EXPENSES</div><h1>Expenses</h1><p>Record business spending by category and payment channel.</p></div><select v-model="period" class="period-select"><option value="today">Today</option><option value="week">This week</option><option value="month">This month</option></select></header>
         <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadExpenses">Retry</button></div>
         <div v-if="successMessage" class="channel-success" role="status">{{ successMessage }}</div>
-        <ModuleDataCharts title="Expenses by category" :description="`Recorded for ${period === 'today' ? 'today' : period === 'week' ? 'this week' : 'this month'}`" :bars="expenseCategoryChart" :slices="expenseChannelChart" :currency="currency" format="money" />
+        <ModuleDataCharts title="Expenses by category" :description="`Loaded records for ${period === 'today' ? 'today' : period === 'week' ? 'this week' : 'this month'}`" :bars="expenseCategoryChart" :slices="expenseChannelChart" :currency="currency" format="money" />
         <section v-if="canCorrect && expenses.some(expense => !expense.correction)" class="panel correction-picker"><label>Correct an incorrectly recorded expense<select v-model="selectedExpenseId"><option value="" disabled>Select an expense</option><option v-for="expense in expenses.filter(item => !item.correction)" :key="expense.id" :value="String(expense.id)">{{ expense.description }} · {{ money(expense.amount) }}</option></select></label><button class="void-record-button" :disabled="!selectedExpenseId" @click="prepareExpenseCorrection">Void expense</button></section>
         <CorrectionForm v-if="correctionTarget" :business-id="businessId" resource="expenses" :record-id="correctionTarget.id" :record-label="correctionTarget.label" @cancel="correctionTarget = null" @completed="correctionTarget = null; selectedExpenseId = ''; successMessage = 'Expense voided. Its original record remains in history.'; loadExpenses()" />
         <div v-if="expenses.some(expense => expense.correction)" class="voided-items"><strong>Voided expenses:</strong> <span v-for="expense in expenses.filter(item => item.correction)" :key="expense.id">{{ expense.description }} · {{ expense.correction.reason }}</span></div>
@@ -130,7 +136,7 @@ watch(period, loadExpenses);
                     <tr v-if="!loading && !expenses.length"><td colspan="5" class="empty-state">No expenses recorded for this period.</td></tr>
                     <tr v-if="loading"><td colspan="5" class="empty-state">Loading expenses…</td></tr>
                 </tbody></table></div>
-                <div class="table-footer"><span>Showing <strong>{{ expenses.length }}</strong> recent expenses</span></div>
+                <div class="table-footer paginated-table-footer"><span>Showing <strong>{{ expensePagination.total ? (page - 1) * expensePagination.per_page + 1 : 0 }}–{{ Math.min(page * expensePagination.per_page, expensePagination.total) }}</strong> of {{ expensePagination.total }} expenses for this period</span><div class="page-controls"><button class="refresh-button" :disabled="page <= 1 || loading" @click="page--; loadExpenses()">Previous</button><span>Page {{ page }} of {{ expensePagination.last_page }}</span><button class="refresh-button" :disabled="page >= expensePagination.last_page || loading" @click="page++; loadExpenses()">Next</button></div></div>
             </section>
         </div>
     </section>

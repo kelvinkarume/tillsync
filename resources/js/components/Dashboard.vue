@@ -383,7 +383,7 @@ watch(period, loadDashboard);
                                     <div class="channel-row">
                                         <span :class="['channel-type-icon', channel.type]">{{ channel.type.startsWith('mpesa_') ? 'M' : channel.type === 'cash' ? '$' : 'B' }}</span>
                                         <div class="channel-row-info"><strong>{{ channel.name }}</strong><small>{{ channelTypeLabels[channel.type] }}<template v-if="channel.account_reference"> · {{ channel.account_reference }}</template></small><small>{{ channel.financial_transactions_count }} recorded transactions</small></div>
-                                        <button v-if="channel.type.startsWith('mpesa_')" class="channel-callback-button" @click="showDarajaUrls(channel)">{{ selectedCallbackChannel === channel.id ? 'Hide URLs' : 'Callback URLs' }}</button>
+                                        <button v-if="channel.type.startsWith('mpesa_') && ['owner', 'manager'].includes(userRole)" class="channel-callback-button" @click="showDarajaUrls(channel)">{{ selectedCallbackChannel === channel.id ? 'Hide URLs' : 'Callback URLs' }}</button>
                                         <span :class="['channel-state', channel.is_active ? 'active' : 'inactive']"><i></i>{{ channel.is_active ? 'Active' : 'Disabled' }}</span>
                                         <button :class="['channel-toggle', { disable: channel.is_active }]" @click="togglePaymentChannel(channel)">{{ channel.is_active ? 'Disable' : 'Enable' }}</button>
                                     </div>

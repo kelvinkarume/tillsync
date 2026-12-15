@@ -20,6 +20,8 @@ class RegistrationController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        abort_if(is_string($request->input('website')) && trim($request->input('website')) !== '', 422);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],

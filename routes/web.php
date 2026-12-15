@@ -13,9 +13,9 @@ Route::get('/', function () {
 
 Route::middleware('guest')->group(function () {
     Route::get('/register', [RegistrationController::class, 'create'])->name('register');
-    Route::post('/register', [RegistrationController::class, 'store'])->middleware('throttle:5,1')->name('register.store');
+    Route::post('/register', [RegistrationController::class, 'store'])->middleware('throttle:register')->name('register.store');
     Route::get('/login', [SessionController::class, 'create'])->name('login');
-    Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:5,1')->name('login.store');
+    Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:login')->name('login.store');
     Route::get('/forgot-password', [PasswordResetController::class, 'createLinkRequest'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])->middleware('throttle:5,1')->name('password.email');
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'createResetForm'])->name('password.reset');
@@ -25,7 +25,7 @@ Route::middleware('guest')->group(function () {
 Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth')->name('logout');
 Route::post('/business/active', BusinessSwitchController::class)->middleware('auth')->name('business.switch');
 Route::get('/invitations/{token}', [TeamInvitationAcceptanceController::class, 'show'])->name('invitations.show');
-Route::post('/invitations/{token}/accept', [TeamInvitationAcceptanceController::class, 'accept'])->middleware('throttle:10,1')->name('invitations.accept');
+Route::post('/invitations/{token}/accept', [TeamInvitationAcceptanceController::class, 'accept'])->middleware('throttle:invitation-accept')->name('invitations.accept');
 
 Route::get('/dashboard', fn (\Illuminate\Http\Request $request) => view('welcome', [
     'business' => $request->attributes->get('currentBusiness'),

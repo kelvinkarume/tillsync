@@ -7,6 +7,10 @@ import ModuleDataCharts from './ModuleDataCharts.vue';
 const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, default: 'KES' }, userRole: { type: String, default: 'cashier' } });
 const canCorrect = computed(() => ['owner', 'manager', 'accountant'].includes(props.userRole));
 const sales = ref([]);
+const page = ref(1);
+const lastPage = ref(1);
+const perPage = ref(25);
+const totalSales = ref(0);
 const loading = ref(false);
 const saving = ref(false);
 const errorMessage = ref('');
@@ -43,8 +47,12 @@ async function loadSales() {
     errorMessage.value = '';
 
     try {
-        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/sales`);
+        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/sales`, { params: { page: page.value } });
         sales.value = response.data.data;
+        page.value = response.data.meta.current_page;
+        lastPage.value = response.data.meta.last_page;
+        perPage.value = response.data.meta.per_page;
+        totalSales.value = response.data.meta.total;
     } catch {
         errorMessage.value = 'Could not load sales. Please try again.';
     } finally {
@@ -58,15 +66,16 @@ async function saveSale() {
     successMessage.value = '';
 
     try {
-        const response = await axios.post(`/api/businesses/${encodeURIComponent(props.businessId)}/sales`, {
+        await axios.post(`/api/businesses/${encodeURIComponent(props.businessId)}/sales`, {
             ...form.value,
             amount: Number(form.value.amount),
             sold_at: `${form.value.sold_at.replace('T', ' ')}:00`,
             customer_name: form.value.customer_name.trim() || null,
         });
-        sales.value = [response.data.data, ...sales.value].slice(0, 25);
+        page.value = 1;
         form.value = { reference: '', amount: '', customer_name: '', sold_at: nairobiDateTime() };
         successMessage.value = 'Sale saved. TillSync checked for a matching payment.';
+        await loadSales();
     } catch (error) {
         errorMessage.value = error.response?.data?.errors
             ? Object.values(error.response.data.errors).flat().join(' ')
@@ -105,7 +114,7 @@ onMounted(loadSales);
                     <tr v-if="!loading && !sales.length"><td colspan="5" class="empty-state">No sales recorded yet.</td></tr>
                     <tr v-if="loading"><td colspan="5" class="empty-state">Loading sales…</td></tr>
                 </tbody></table></div>
-                <div class="table-footer"><span>Showing <strong>{{ sales.length }}</strong> sales</span></div>
+                <div class="table-footer paginated-table-footer"><span>Showing <strong>{{ totalSales ? (page - 1) * perPage + 1 : 0 }}–{{ Math.min(page * perPage, totalSales) }}</strong> of {{ totalSales }} sales</span><div class="page-controls"><button class="refresh-button" :disabled="page <= 1 || loading" @click="page--; loadSales()">Previous</button><span>Page {{ page }} of {{ lastPage }}</span><button class="refresh-button" :disabled="page >= lastPage || loading" @click="page++; loadSales()">Next</button></div></div>
             </section>
         </div>
     </section>

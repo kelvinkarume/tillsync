@@ -21,15 +21,15 @@ class ReconciliationController extends Controller
     {
         /** @var Business $business */
         $business = $request->attributes->get('currentBusiness');
+        $validated = $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
 
         $transactions = $business->financialTransactions()
             ->whereIn('status', ['unmatched', 'review'])
             ->whereDoesntHave('correction')
             ->with('paymentChannel:id,name,type')
             ->latest('occurred_at')
-            ->limit(50)
-            ->get()
-            ->map(function (FinancialTransaction $transaction) use ($business) {
+            ->paginate(25, ['*'], 'page', $validated['page'] ?? 1)
+            ->through(function (FinancialTransaction $transaction) use ($business) {
                 $candidates = $business->sales()
                     ->where('amount', $transaction->amount)
                     ->whereDoesntHave('correction')
