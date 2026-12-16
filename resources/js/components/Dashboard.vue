@@ -358,7 +358,7 @@ watch(period, loadDashboard);
     <div class="shell">
         <button v-if="mobileMenuOpen" class="mobile-nav-backdrop" type="button" aria-label="Close navigation menu" @click="mobileMenuOpen = false"></button>
         <aside :class="['sidebar', { 'mobile-sidebar-open': mobileMenuOpen }]">
-            <a class="brand" href="#"><span class="brand-mark">t</span><span>TillSync<span class="brand-dot">.</span><small>FINANCIAL CLARITY</small></span></a>
+            <a class="brand" href="/"><span class="brand-mark">t</span><span>TillSync<span class="brand-dot">.</span><small>FINANCIAL CLARITY</small></span></a>
             <div class="workspace-label">WORKSPACE</div>
             <div class="business-switch-wrap">
                 <button class="business-switch" type="button" aria-haspopup="listbox" :aria-expanded="businessSwitcherOpen" @click="businessSwitcherOpen = !businessSwitcherOpen"><span class="business-icon">{{ businessName.slice(0, 1).toUpperCase() }}</span><span class="business-name">{{ businessName }}<small>Business account</small></span><span class="chevron">v</span></button>
@@ -392,7 +392,7 @@ watch(period, loadDashboard);
                 <button v-if="['owner', 'manager'].includes(userRole)" class="nav-item" :class="{ selected: active === 'Settings' }" @click="navigate('Settings')">Settings</button>
             </nav>
             <div class="sidebar-bottom">
-                <div class="help-card"><span class="help-icon">?</span><strong>Need a hand?</strong><p>Our team is here to help you get the most out of TillSync.</p><a href="#">Visit help centre <span>↗</span></a></div>
+                <div class="help-card"><span class="help-icon">?</span><strong>Need a hand?</strong><p>Ask your workspace owner for help with access, or use the settings page to update business contact details.</p></div>
                 <form class="profile-form" method="post" action="/logout">
                     <input type="hidden" name="_token" :value="csrfToken">
                     <button class="profile" type="submit"><span class="avatar profile-avatar">{{ initials(userName) }}</span><span class="profile-name">{{ userName }}<small>{{ userRole }}</small></span><span class="chevron">↪</span></button>
@@ -553,7 +553,7 @@ watch(period, loadDashboard);
                     </tbody></table></div>
                     <div class="table-footer"><span>Showing <strong>{{ transactions.length }}</strong> recent transactions</span><span v-if="loading">Refreshing…</span></div>
                 </section>
-                <footer>© {{ year }} TillSync <span>·</span> Made for Kenyan businesses <span class="footer-right">Need help? <a href="#">Talk to our team</a></span></footer>
+                <footer>© {{ year }} TillSync <span>·</span> Made for Kenyan businesses</footer>
                 </template>
             </div>
         </main>
