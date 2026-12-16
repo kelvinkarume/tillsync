@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\RegistrationController;
 use App\Http\Controllers\Auth\SessionController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\BusinessSwitchController;
+use App\Http\Controllers\Admin\SubscriptionAdminController;
 use App\Http\Controllers\TeamInvitationAcceptanceController;
 
 Route::get('/', function () {
@@ -84,6 +85,8 @@ Route::prefix('/admin')->name('admin.')->middleware(['auth', 'verified', 'platfo
     Route::get('/', [\App\Http\Controllers\Admin\BusinessReviewController::class, 'dashboard'])->name('index');
     Route::get('/business-reviews', [\App\Http\Controllers\Admin\BusinessReviewController::class, 'index'])->name('business-reviews.index');
     Route::post('/business-reviews/{business}', [\App\Http\Controllers\Admin\BusinessReviewController::class, 'update'])->middleware('throttle:financial-write')->name('business-reviews.update');
+    Route::get('/subscriptions', [SubscriptionAdminController::class, 'index'])->name('subscriptions.index');
+    Route::post('/subscriptions/price', [SubscriptionAdminController::class, 'updatePrice'])->middleware('throttle:financial-write')->name('subscriptions.price');
 });
 
 Route::get('/dashboard', fn (\Illuminate\Http\Request $request) => view('welcome', [

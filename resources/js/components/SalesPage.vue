@@ -1,11 +1,12 @@
 <script setup>
 import axios from 'axios';
-import { computed, inject, onMounted, ref } from 'vue';
+import { computed, inject, onMounted, ref, watch } from 'vue';
 import CorrectionForm from './CorrectionForm.vue';
 import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, required: true }, userRole: { type: String, default: 'cashier' } });
 const businessTimezone = inject('businessTimezone', 'UTC');
+const dateFilter = inject('dateFilter', ref('day'));
 const canCorrect = computed(() => ['owner', 'manager', 'accountant'].includes(props.userRole));
 const sales = ref([]);
 const page = ref(1);
@@ -48,7 +49,7 @@ async function loadSales() {
     errorMessage.value = '';
 
     try {
-        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/sales`, { params: { page: page.value } });
+        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/sales`, { params: { page: page.value, range: dateFilter.value } });
         sales.value = response.data.data;
         page.value = response.data.current_page;
         lastPage.value = response.data.last_page;
@@ -87,6 +88,7 @@ async function saveSale() {
 }
 
 onMounted(loadSales);
+watch(dateFilter, () => { page.value = 1; loadSales(); });
 </script>
 
 <template>

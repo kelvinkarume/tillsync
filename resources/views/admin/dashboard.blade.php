@@ -8,23 +8,23 @@
         <div>
             <div class="admin-eyebrow">PLATFORM OVERVIEW</div>
             <h1>Admin dashboard</h1>
-            <p>Live status across all TillSync businesses and payment activity.</p>
+            <p>{{ ucfirst($selectedRangeLabel) }} activity across TillSync businesses and payments.</p>
         </div>
-        <a class="admin-button" href="{{ route('admin.business-reviews.index') }}">Review applications <span>{{ number_format($pendingCount) }}</span></a>
+        <a class="admin-button" href="{{ route('admin.business-reviews.index', ['range' => request()->query('range', 'day')]) }}">Review applications <span>{{ number_format($pendingCount) }}</span></a>
     </section>
 
     <section class="admin-metrics" aria-label="Platform statistics">
-        <article class="admin-metric"><div class="admin-metric-label">Business workspaces</div><div class="admin-metric-value">{{ number_format($totalBusinesses) }}</div><div class="admin-metric-foot">All registered businesses</div></article>
+        <article class="admin-metric"><div class="admin-metric-label">Business registrations</div><div class="admin-metric-value">{{ number_format($totalBusinesses) }}</div><div class="admin-metric-foot">For the selected {{ $selectedRangeLabel }}</div></article>
         <article class="admin-metric"><div class="admin-metric-label">Awaiting review</div><div class="admin-metric-value admin-amber">{{ number_format($pendingCount) }}</div><div class="admin-metric-foot">Require an approval decision</div></article>
         <article class="admin-metric"><div class="admin-metric-label">Approved businesses</div><div class="admin-metric-value admin-accent">{{ number_format($approvedCount) }}</div><div class="admin-metric-foot">Business accounts enabled</div></article>
-        <article class="admin-metric"><div class="admin-metric-label">Registered users</div><div class="admin-metric-value">{{ number_format($totalUsers) }}</div><div class="admin-metric-foot">Across all workspaces</div></article>
-        <article class="admin-metric"><div class="admin-metric-label">Payments recorded</div><div class="admin-metric-value">{{ number_format($totalTransactions) }}</div><div class="admin-metric-foot">Excludes duplicate and voided records</div></article>
+        <article class="admin-metric"><div class="admin-metric-label">New registered users</div><div class="admin-metric-value">{{ number_format($totalUsers) }}</div><div class="admin-metric-foot">For the selected {{ $selectedRangeLabel }}</div></article>
+        <article class="admin-metric"><div class="admin-metric-label">Payments recorded</div><div class="admin-metric-value">{{ number_format($totalTransactions) }}</div><div class="admin-metric-foot">For this {{ $selectedRangeLabel }}; excludes voids</div></article>
         <article class="admin-metric"><div class="admin-metric-label">Payments needing attention</div><div class="admin-metric-value {{ $attentionTransactions ? 'admin-amber' : 'admin-accent' }}">{{ number_format($attentionTransactions) }}</div><div class="admin-metric-foot">Unmatched or flagged for review</div></article>
     </section>
 
     <section class="admin-charts" aria-label="Business activity charts">
         <article class="admin-panel">
-            <div class="admin-panel-heading"><div><h2>New business registrations</h2><p>Monthly totals for the latest six months</p></div></div>
+            <div class="admin-panel-heading"><div><h2>New business registrations</h2><p>Registrations during the selected {{ $selectedRangeLabel }}</p></div></div>
             @if($totalBusinesses)
                 <div class="admin-bars" role="img" aria-label="Bar chart showing new business registrations by month">
                     @foreach($registrations as $month)
@@ -49,7 +49,7 @@
     </section>
 
     <section class="admin-panel admin-pending">
-        <div class="admin-panel-heading"><div><h2>Applications to review</h2><p>The latest pending business accounts</p></div><a class="admin-button" href="{{ route('admin.business-reviews.index') }}">Open review queue</a></div>
+        <div class="admin-panel-heading"><div><h2>Applications to review</h2><p>Pending applications registered in the selected {{ $selectedRangeLabel }}</p></div><a class="admin-button" href="{{ route('admin.business-reviews.index', ['range' => request()->query('range', 'day')]) }}">Open review queue</a></div>
         @if($pendingBusinesses->isNotEmpty())
             <div class="admin-pending-list">
                 @foreach($pendingBusinesses as $business)

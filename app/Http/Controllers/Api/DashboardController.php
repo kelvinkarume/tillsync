@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Business;
+use App\Support\DateRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
@@ -16,17 +17,10 @@ class DashboardController extends Controller
     {
         /** @var Business $business */
         $business = $request->attributes->get('currentBusiness');
-        $validated = $request->validate(['period' => ['sometimes', 'in:today,week,month']]);
-        $period = $validated['period'] ?? 'today';
+        $period = $request->query('range', 'day');
         $timezone = $business->timezone;
         $now = CarbonImmutable::now($timezone);
-
-        $start = match ($period) {
-            'week' => $now->startOfWeek(CarbonImmutable::MONDAY)->startOfDay(),
-            'month' => $now->startOfMonth()->startOfDay(),
-            default => $now->startOfDay(),
-        };
-        $end = $period === 'today' ? $now->endOfDay() : $now;
+        [$start, $end] = DateRange::forBusiness($request, $business);
 
         /** @var HasMany $query */
         $query = $business->financialTransactions()->whereDoesntHave('correction')->whereBetween('occurred_at', [$start, $end]);
@@ -61,12 +55,20 @@ class DashboardController extends Controller
                 ];
             });
 
-        $activityExpression = $period === 'today'
-            ? (DB::connection()->getDriverName() === 'sqlite'
-                ? "CAST(strftime('%H', occurred_at) AS INTEGER)"
-                : 'HOUR(occurred_at)')
-            : (DB::connection()->getDriverName() === 'sqlite'
-                ? "DATE(occurred_at)"
+        $driver = DB::connection()->getDriverName();
+        $hourBucket = match ($driver) {
+            'sqlite' => "CAST(strftime('%H', occurred_at) AS INTEGER)",
+            'pgsql' => 'EXTRACT(HOUR FROM occurred_at)',
+            default => 'HOUR(occurred_at)',
+        };
+        $activityExpression = $period === 'day'
+            ? $hourBucket
+            : ($period === 'year'
+                ? match ($driver) {
+                    'sqlite' => "strftime('%Y-%m', occurred_at)",
+                    'pgsql' => "TO_CHAR(occurred_at, 'YYYY-MM')",
+                    default => "DATE_FORMAT(occurred_at, '%Y-%m')",
+                }
                 : 'DATE(occurred_at)');
 
         $activityTotals = (clone $query)
@@ -75,20 +77,20 @@ class DashboardController extends Controller
             ->groupBy('bucket')
             ->pluck('amount', 'bucket');
 
-        $activity = $period === 'today'
+        $activity = $period === 'day'
             ? collect(range(0, 23))->map(fn ($hour) => [
                 'label' => CarbonImmutable::createFromTime($hour, 0, 0, $timezone)->format('g A'),
                 'amount' => (int) ($activityTotals[(string) $hour] ?? $activityTotals[$hour] ?? 0),
             ])
-            : collect(range(0, $period === 'week' ? 6 : $now->day - 1))->map(function ($index) use ($period, $start, $activityTotals) {
-                $date = $start->addDays($index);
-                $key = $date->toDateString();
-
-                return [
-                    'label' => $period === 'week' ? $date->format('D') : $date->format('j'),
-                    'amount' => (int) ($activityTotals[$key] ?? 0),
-                ];
-            });
+            : ($period === 'year'
+                ? collect(range(1, $now->month))->map(fn ($month) => [
+                    'label' => $start->setMonth($month)->format('M'),
+                    'amount' => (int) ($activityTotals[$start->setMonth($month)->format('Y-m')] ?? 0),
+                ])
+                : collect(range(1, $now->day))->map(fn ($day) => [
+                    'label' => (string) $day,
+                    'amount' => (int) ($activityTotals[$start->addDays($day - 1)->toDateString()] ?? 0),
+                ]));
 
         $recentTransactions = $business->financialTransactions()
             ->with(['paymentChannel:id,name,type', 'correction'])

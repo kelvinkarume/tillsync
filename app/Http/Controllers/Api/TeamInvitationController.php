@@ -7,6 +7,7 @@ use App\Mail\BusinessInvitationMail;
 use App\Models\AuditLog;
 use App\Models\Business;
 use App\Models\BusinessInvitation;
+use App\Support\DateRange;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,8 +23,10 @@ class TeamInvitationController extends Controller
     {
         /** @var Business $business */
         $business = $request->attributes->get('currentBusiness');
+        [$start, $end] = DateRange::forBusiness($request, $business);
         $invitations = $business->invitations()
             ->whereNull('accepted_at')->whereNull('revoked_at')->where('expires_at', '>', now())
+            ->whereBetween('created_at', [$start, $end])
             ->with('invitedBy:id,name')->latest()->get()
             ->map(fn (BusinessInvitation $invite) => [
                 'id' => $invite->id, 'email' => $invite->email, 'role' => $invite->role,

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Services\ReconciliationService;
 use App\Services\BusinessAttentionNotifier;
+use App\Support\DateRange;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,9 +18,11 @@ class FinancialTransactionController extends Controller
     public function index(Request $request): JsonResponse
     {
         $business = $request->attributes->get('currentBusiness');
+        [$start, $end] = DateRange::forBusiness($request, $business);
 
         return response()->json($business->financialTransactions()
             ->with(['paymentChannel:id,name,type', 'sale:id,reference', 'correction'])
+            ->whereBetween('occurred_at', [$start, $end])
             ->latest('occurred_at')->paginate(25));
     }
 

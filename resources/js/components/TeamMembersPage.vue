@@ -1,11 +1,12 @@
 <script setup>
 import axios from 'axios';
-import { inject, onMounted, ref } from 'vue';
+import { inject, onMounted, ref, watch } from 'vue';
 import { computed } from 'vue';
 import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true }, userRole: { type: String, required: true } });
 const businessTimezone = inject('businessTimezone', 'UTC');
+const dateFilter = inject('dateFilter', ref('day'));
 const members = ref([]);
 const invitations = ref([]);
 const email = ref('');
@@ -25,8 +26,8 @@ async function loadMembers() {
     errorMessage.value = '';
     try {
         const [memberResponse, inviteResponse] = await Promise.all([
-            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/team-members`),
-            canManage ? axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/team-invitations`) : Promise.resolve({ data: { data: [] } }),
+            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/team-members`, { params: { range: dateFilter.value } }),
+            canManage ? axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/team-invitations`, { params: { range: dateFilter.value } }) : Promise.resolve({ data: { data: [] } }),
         ]);
         members.value = memberResponse.data.data;
         invitations.value = inviteResponse.data.data;
@@ -105,6 +106,7 @@ async function removeMember(member) {
 }
 
 onMounted(loadMembers);
+watch(dateFilter, loadMembers);
 </script>
 
 <template>

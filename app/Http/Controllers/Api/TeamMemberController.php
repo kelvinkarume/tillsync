@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Business;
 use App\Models\User;
+use App\Support\DateRange;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,8 @@ class TeamMemberController extends Controller
     {
         /** @var Business $business */
         $business = $request->attributes->get('currentBusiness');
-        $members = $business->users()->orderBy('users.name')->get(['users.id', 'users.name', 'users.email']);
+        [$start, $end] = DateRange::forBusiness($request, $business);
+        $members = $business->users()->wherePivotBetween('created_at', [$start, $end])->orderBy('users.name')->get(['users.id', 'users.name', 'users.email']);
 
         return response()->json(['data' => $members->map(fn (User $user) => [
             'id' => $user->id,

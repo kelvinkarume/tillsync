@@ -7,6 +7,7 @@ use App\Models\Business;
 use App\Models\PaymentChannel;
 use App\Services\DarajaC2bRegistrar;
 use App\Services\DarajaCallbackUrl;
+use App\Support\DateRange;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,9 +19,16 @@ class PaymentChannelController extends Controller
     public function index(Request $request): JsonResponse
     {
         $business = $request->attributes->get('currentBusiness');
+        $channels = $business->paymentChannels();
+        if (! $request->boolean('all')) {
+            [$start, $end] = DateRange::forBusiness($request, $business);
+            $channels->withCount(['financialTransactions' => fn ($query) => $query->whereBetween('occurred_at', [$start, $end])]);
+        } else {
+            $channels->withCount('financialTransactions');
+        }
 
         return response()->json([
-            'data' => $business->paymentChannels()->withCount('financialTransactions')->orderBy('name')->get(),
+            'data' => $channels->orderBy('name')->get(),
         ]);
     }
 

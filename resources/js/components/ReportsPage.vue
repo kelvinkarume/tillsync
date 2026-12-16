@@ -4,17 +4,16 @@ import { computed, inject, onMounted, ref, watch } from 'vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, required: true } });
 const businessTimezone = inject('businessTimezone', 'UTC');
-const period = ref('daily');
-const todayForBusiness = () => new Intl.DateTimeFormat('en-CA', { timeZone: businessTimezone.value }).format(new Date());
-const date = ref(todayForBusiness());
-const maxDate = computed(todayForBusiness);
+const dateFilter = inject('dateFilter', ref('day'));
+const period = computed(() => dateFilter.value);
 const report = ref({ range: {}, summary: {}, channels: [], trend: [] });
 const loading = ref(false);
 const errorMessage = ref('');
 const summary = computed(() => report.value.summary || {});
 const trend = computed(() => report.value.trend || []);
 const channels = computed(() => report.value.channels || []);
-const label = computed(() => ({ daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' }[period.value]));
+const label = computed(() => ({ day: 'Day', month: 'Month', year: 'Year' }[period.value]));
+const chartPeriodClass = computed(() => ({ day: 'daily', month: 'monthly', year: 'yearly' }[period.value]));
 const chartMaximum = computed(() => Math.max(1, ...trend.value.flatMap(point => [Number(point.sales), Number(point.payments), Number(point.expenses)])));
 const channelTotal = computed(() => channels.value.reduce((sum, channel) => sum + Number(channel.amount), 0));
 const channelPalette = ['#17856b', '#8d82c8', '#e0a64d', '#4d93b8', '#d27665', '#80a66a', '#bd76a1', '#82928b'];
@@ -38,7 +37,7 @@ const barHeight = value => `${Number(value) > 0 ? Math.max(3, Number(value) / ch
 const rangeLabel = computed(() => {
     const from = report.value.range?.from;
     const to = report.value.range?.to;
-    if (!from || !to) return date.value;
+    if (!from || !to) return '';
     if (from === to) {
         return new Intl.DateTimeFormat('en-KE', { dateStyle: 'long', timeZone: businessTimezone.value }).format(new Date(`${from}T12:00:00`));
     }
@@ -79,7 +78,7 @@ function exportCsv() {
     const blobUrl = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = blobUrl;
-    link.download = `tillsync-${period.value}-report-${report.value.range?.from || date.value}.csv`;
+    link.download = `tillsync-${period.value}-report-${report.value.range?.from || 'current'}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -90,7 +89,7 @@ async function loadReport() {
     loading.value = true;
     errorMessage.value = '';
     try {
-        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/reports`, { params: { period: period.value, date: date.value } });
+        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/reports`, { params: { range: period.value } });
         report.value = response.data.data;
     } catch (error) {
         errorMessage.value = error.response?.data?.message || 'Could not load this report. Please try again.';
@@ -100,12 +99,12 @@ async function loadReport() {
 }
 
 onMounted(loadReport);
-watch([period, date], loadReport);
+watch(dateFilter, loadReport);
 </script>
 
 <template>
     <section class="module-page reports-page">
-        <header class="module-header"><div><div class="eyebrow">BUSINESS PERFORMANCE</div><h1>Reports</h1><p>{{ label }} financial activity · {{ rangeLabel }}</p></div><div class="report-filters"><select v-model="period" class="period-select" aria-label="Report period"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select><input v-model="date" class="report-date" type="date" :max="maxDate" aria-label="Choose report date"><button class="refresh-button report-export-button" :disabled="loading" @click="exportCsv">Export CSV</button></div></header>
+        <header class="module-header"><div><div class="eyebrow">BUSINESS PERFORMANCE</div><h1>Reports</h1><p>{{ label }} financial activity · {{ rangeLabel }}</p></div><button class="refresh-button report-export-button" :disabled="loading" @click="exportCsv">Export CSV</button></header>
         <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadReport">Retry</button></div>
         <section class="report-metric-grid">
             <article class="metric-card"><div class="metric-top"><span>Sales recorded</span><span class="metric-icon mint">S</span></div><div class="metric-value">{{ money(summary.sales_total) }}</div><div class="metric-foot"><span>{{ summary.sales_count || 0 }} records</span></div></article>
@@ -115,9 +114,9 @@ watch([period, date], loadReport);
         </section>
         <section class="report-charts-grid">
             <article class="panel report-bar-panel">
-                <div class="panel-heading"><div><h2>Activity comparison</h2><p>{{ period === 'daily' ? 'Hourly totals' : 'Totals by day' }} for {{ currency }}</p></div></div>
+                <div class="panel-heading"><div><h2>Activity comparison</h2><p>{{ period === 'day' ? 'Hourly totals' : period === 'month' ? 'Totals by day' : 'Totals by month' }} for {{ currency }}</p></div></div>
                 <div class="report-chart-legend"><span><i class="legend-sales"></i>Sales</span><span><i class="legend-payments"></i>Payments</span><span><i class="legend-expenses"></i>Expenses</span></div>
-                <div v-if="trend.length" class="bar-chart-scroll"><div :class="['report-bar-chart', `bar-chart-${period}`]" role="img" :aria-label="`${label} bar chart comparing sales, payments, and expenses`">
+                <div v-if="trend.length" class="bar-chart-scroll"><div :class="['report-bar-chart', `bar-chart-${chartPeriodClass}`]" role="img" :aria-label="`${label} bar chart comparing sales, payments, and expenses`">
                     <div v-for="point in trend" :key="point.label" class="report-bar-group" :title="`${point.label}: sales ${money(point.sales)}, payments ${money(point.payments)}, expenses ${money(point.expenses)}`">
                         <div class="report-bar-set"><span class="report-bar bar-sales" :style="{ height: barHeight(point.sales) }"></span><span class="report-bar bar-payments" :style="{ height: barHeight(point.payments) }"></span><span class="report-bar bar-expenses" :style="{ height: barHeight(point.expenses) }"></span></div>
                         <small>{{ point.label }}</small>
@@ -134,8 +133,8 @@ watch([period, date], loadReport);
             </article>
         </section>
         <section class="report-detail-grid">
-            <article class="panel report-trend-panel"><div class="panel-heading"><div><h2>{{ period === 'daily' ? 'Hourly activity' : 'Activity by day' }}</h2><p>Sales, incoming payments, and expenses in {{ currency }}</p></div><span v-if="loading" class="report-loading">Updating…</span></div>
-                <div class="table-scroll"><table><thead><tr><th>{{ period === 'daily' ? 'HOUR' : 'DATE' }}</th><th>SALES</th><th>PAYMENTS</th><th>EXPENSES</th></tr></thead><tbody>
+            <article class="panel report-trend-panel"><div class="panel-heading"><div><h2>{{ period === 'day' ? 'Hourly activity' : period === 'month' ? 'Activity by day' : 'Activity by month' }}</h2><p>Sales, incoming payments, and expenses in {{ currency }}</p></div><span v-if="loading" class="report-loading">Updating…</span></div>
+                <div class="table-scroll"><table><thead><tr><th>{{ period === 'day' ? 'HOUR' : period === 'month' ? 'DATE' : 'MONTH' }}</th><th>SALES</th><th>PAYMENTS</th><th>EXPENSES</th></tr></thead><tbody>
                     <tr v-for="point in trend" :key="point.label"><td>{{ point.label }}</td><td>{{ money(point.sales) }}</td><td>{{ money(point.payments) }}</td><td>{{ money(point.expenses) }}</td></tr>
                     <tr v-if="!loading && !trend.length"><td colspan="4" class="empty-state">No records in this period.</td></tr>
                 </tbody></table></div>

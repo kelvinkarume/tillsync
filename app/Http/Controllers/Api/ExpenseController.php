@@ -8,9 +8,9 @@ use App\Models\Business;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use App\Support\DateRange;
 
 class ExpenseController extends Controller
 {
@@ -18,19 +18,11 @@ class ExpenseController extends Controller
     {
         /** @var Business $business */
         $business = $request->attributes->get('currentBusiness');
-        $validated = $request->validate([
-            'period' => ['sometimes', 'in:today,week,month'],
-            'page' => ['sometimes', 'integer', 'min:1'],
-        ]);
-        $period = $validated['period'] ?? 'month';
-        $now = CarbonImmutable::now($business->timezone);
-        $start = match ($period) {
-            'today' => $now->startOfDay(),
-            'week' => $now->startOfWeek(CarbonImmutable::MONDAY)->startOfDay(),
-            default => $now->startOfMonth()->startOfDay(),
-        };
+        $validated = $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
+        $period = $request->query('range', 'day');
+        [$start, $end] = DateRange::forBusiness($request, $business);
 
-        $query = $business->expenses()->whereBetween('incurred_at', [$start, $period === 'today' ? $now->endOfDay() : $now]);
+        $query = $business->expenses()->whereBetween('incurred_at', [$start, $end]);
         $summary = (clone $query)->whereDoesntHave('correction')->selectRaw('COUNT(*) as expense_count')->selectRaw('COALESCE(SUM(amount), 0) as expense_total')->first();
         $expenses = (clone $query)->with(['paymentChannel:id,name,type', 'correction'])->latest('incurred_at')->paginate(25);
 

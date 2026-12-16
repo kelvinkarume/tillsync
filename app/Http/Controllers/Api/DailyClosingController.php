@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Business;
 use App\Models\DailyClosing;
+use App\Support\DateRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,16 +18,26 @@ class DailyClosingController extends Controller
     {
         /** @var Business $business */
         $business = $request->attributes->get('currentBusiness');
-        $validated = $request->validate(['date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today']]);
-        $date = $validated['date'];
-        $closing = $business->dailyClosings()->whereDate('business_date', $date)->first();
+        $range = $request->query('range', 'day');
+        $closing = null;
+        if ($range === 'day') {
+            $validated = $request->validate(['date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today']]);
+            $date = $validated['date'];
+            $start = CarbonImmutable::parse($date, $business->timezone)->startOfDay();
+            $end = $start->isSameDay(CarbonImmutable::now($business->timezone)) ? CarbonImmutable::now($business->timezone) : $start->endOfDay();
+            $closing = $business->dailyClosings()->whereDate('business_date', $date)->first();
+        } else {
+            [$start, $end] = DateRange::forBusiness($request, $business);
+            $date = $start->toDateString();
+        }
         $summary = $closing ? collect($closing->only([
             'sales_total', 'sales_count', 'payments_total', 'payments_count',
             'unmatched_count', 'expenses_total', 'expenses_count',
-        ]))->all() : $this->totals($business, $date);
+        ]))->all() : $this->totals($business, $start, $end);
 
         return response()->json(['data' => [
             'date' => $date,
+            'range' => $range,
             'currency' => $business->currency,
             'summary' => $summary,
             'closing' => $closing,
@@ -49,7 +60,8 @@ class DailyClosingController extends Controller
                 return null;
             }
 
-            $summary = $this->totals($business, $date);
+            $start = CarbonImmutable::parse($date, $business->timezone)->startOfDay();
+            $summary = $this->totals($business, $start, $start->endOfDay());
             $closing = $business->dailyClosings()->create([
                 ...$summary,
                 'closed_by' => $request->user()->id,
@@ -80,10 +92,8 @@ class DailyClosingController extends Controller
     }
 
     /** @return array{sales_total:int,sales_count:int,payments_total:int,payments_count:int,unmatched_count:int,expenses_total:int,expenses_count:int} */
-    private function totals(Business $business, string $date): array
+    private function totals(Business $business, CarbonImmutable $start, CarbonImmutable $end): array
     {
-        $start = CarbonImmutable::parse($date, $business->timezone)->startOfDay();
-        $end = $start->endOfDay();
         $sales = $business->sales()->whereDoesntHave('correction')->whereBetween('sold_at', [$start, $end])
             ->selectRaw('COUNT(*) as row_count, COALESCE(SUM(amount), 0) as row_total')->first();
         $payments = $business->financialTransactions()->whereDoesntHave('correction')->whereBetween('occurred_at', [$start, $end])->where('status', '<>', 'duplicate')

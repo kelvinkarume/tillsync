@@ -58,3 +58,7 @@
     .table-scroll table{min-width:620px}
 }
 @media(max-width:380px){.topbar{padding:0 10px;gap:8px}.content{padding-right:11px;padding-left:11px}.welcome-row{align-items:flex-start}.welcome-row>.outline-button{max-width:100%;white-space:nowrap}.metric-card{padding:9px}.metric-value{font-size:14px}}
+
+.date-filter-control{display:flex;align-items:center;gap:6px;flex:none;color:#84938c;font-size:9px;font-weight:600}.date-filter-control select{height:32px;min-width:82px;padding:0 8px;border:1px solid #e3eae6;border-radius:7px;background:#fff;color:#40574d;font:600 10px 'DM Sans',sans-serif}.date-filter-control select:focus-visible{outline:2px solid #16846b;outline-offset:2px}
+@media(max-width:700px){.date-filter-control{gap:4px;font-size:8px}.date-filter-control select{height:30px;min-width:68px;padding:0 5px;font-size:9px}.top-actions .sync-status{display:none}}
+@media(max-width:380px){.date-filter-control span{display:none}.date-filter-control select{min-width:60px}.topbar{gap:7px}}

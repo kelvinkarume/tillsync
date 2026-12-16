@@ -1,6 +1,6 @@
 <script setup>
 import axios from 'axios';
-import { computed, inject, onMounted, ref } from 'vue';
+import { computed, inject, onMounted, ref, watch } from 'vue';
 import CorrectionForm from './CorrectionForm.vue';
 import ModuleDataCharts from './ModuleDataCharts.vue';
 
@@ -8,6 +8,7 @@ defineEmits(['open-channels']);
 
 const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, required: true }, userRole: { type: String, default: 'cashier' } });
 const businessTimezone = inject('businessTimezone', 'UTC');
+const dateFilter = inject('dateFilter', ref('day'));
 const canCorrect = computed(() => ['owner', 'manager', 'accountant'].includes(props.userRole));
 const transactions = ref([]);
 const page = ref(1);
@@ -56,8 +57,8 @@ async function loadTransactions() {
 
     try {
         const [transactionResponse, channelResponse] = await Promise.all([
-            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/transactions`, { params: { page: page.value } }),
-            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels`),
+            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/transactions`, { params: { page: page.value, range: dateFilter.value } }),
+            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels`, { params: { all: true } }),
         ]);
         transactions.value = transactionResponse.data.data;
         page.value = transactionResponse.data.current_page;
@@ -107,6 +108,7 @@ async function saveTransaction() {
 }
 
 onMounted(loadTransactions);
+watch(dateFilter, () => { page.value = 1; loadTransactions(); });
 </script>
 
 <template>

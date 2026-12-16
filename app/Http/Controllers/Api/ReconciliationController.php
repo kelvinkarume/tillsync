@@ -8,6 +8,7 @@ use App\Models\Business;
 use App\Models\FinancialTransaction;
 use App\Models\Sale;
 use App\Services\ReconciliationService;
+use App\Support\DateRange;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,10 +23,12 @@ class ReconciliationController extends Controller
         /** @var Business $business */
         $business = $request->attributes->get('currentBusiness');
         $validated = $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
+        [$start, $end] = DateRange::forBusiness($request, $business);
 
         $transactions = $business->financialTransactions()
             ->whereIn('status', ['unmatched', 'review'])
             ->whereDoesntHave('correction')
+            ->whereBetween('occurred_at', [$start, $end])
             ->with('paymentChannel:id,name,type')
             ->latest('occurred_at')
             ->paginate(25, ['*'], 'page', $validated['page'] ?? 1)
@@ -57,6 +60,7 @@ class ReconciliationController extends Controller
 
         $auditLogs = $business->auditLogs()
             ->whereIn('event', ['transaction.auto_matched', 'transaction.flagged_for_review', 'transaction.manually_matched'])
+            ->whereBetween('created_at', [$start, $end])
             ->latest('created_at')
             ->limit(25)
             ->get(['id', 'actor_id', 'event', 'subject_type', 'subject_id', 'before_state', 'after_state', 'reason', 'created_at']);

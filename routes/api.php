@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DailyClosingController;
 use App\Http\Controllers\Api\CurrencyController;
 use App\Http\Controllers\Api\DarajaCallbackController;
+use App\Http\Controllers\Api\DarajaStkCallbackController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\FinancialTransactionController;
 use App\Http\Controllers\Api\FinancialCorrectionController;
@@ -26,10 +27,14 @@ Route::post('/daraja/c2b/{channel}/{signature}/{kind}', DarajaCallbackController
     ->whereIn('kind', ['validation', 'confirmation'])
     ->middleware('throttle:600,1')
     ->name('daraja.c2b.callback');
+Route::post('/daraja/stk/callback', DarajaStkCallbackController::class)
+    ->middleware('throttle:600,1')
+    ->name('daraja.stk.callback');
 
-Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
+Route::middleware(['auth:sanctum', 'throttle:api', 'date.range'])->group(function () {
     Route::get('/currencies', [CurrencyController::class, 'index']);
     Route::get('/businesses/{business}/subscription', [SubscriptionController::class, 'show'])->middleware(['business.owner', 'business.approved']);
+    Route::post('/businesses/{business}/subscription/payments/stk', [SubscriptionController::class, 'pay'])->middleware(['business.owner', 'business.approved', 'throttle:financial-write']);
     Route::get('/businesses', [BusinessController::class, 'index']);
 
     Route::prefix('/businesses/{business}')

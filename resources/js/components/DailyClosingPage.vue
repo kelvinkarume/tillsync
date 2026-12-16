@@ -5,6 +5,7 @@ import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, required: true } });
 const businessTimezone = inject('businessTimezone', 'UTC');
+const dateFilter = inject('dateFilter', ref('day'));
 const todayForBusiness = () => new Intl.DateTimeFormat('en-CA', { timeZone: businessTimezone.value }).format(new Date());
 const date = ref(todayForBusiness());
 const summary = ref({ sales_total: 0, sales_count: 0, payments_total: 0, payments_count: 0, unmatched_count: 0, expenses_total: 0, expenses_count: 0 });
@@ -26,7 +27,7 @@ async function loadClosing() {
     errorMessage.value = '';
     successMessage.value = '';
     try {
-        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/daily-closing`, { params: { date: date.value } });
+        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/daily-closing`, { params: { date: date.value, range: dateFilter.value } });
         summary.value = response.data.data.summary;
         closing.value = response.data.data.closing;
         note.value = closing.value?.note || '';
@@ -55,15 +56,16 @@ async function closeDay() {
 
 onMounted(loadClosing);
 watch(date, loadClosing);
+watch(dateFilter, loadClosing);
 </script>
 
 <template>
     <section class="module-page daily-closing-page">
-        <header class="module-header"><div><div class="eyebrow">DAILY FINANCIAL CONTROL</div><h1>Daily closing</h1><p>Review activity for a business date and save a permanent snapshot.</p></div><label class="closing-date-label">Business date<input v-model="date" type="date" :max="today"></label></header>
+        <header class="module-header"><div><div class="eyebrow">DAILY FINANCIAL CONTROL</div><h1>Daily closing</h1><p v-if="dateFilter === 'day'">Review activity for a business date and save a permanent snapshot.</p><p v-else>Showing the {{ dateFilter }} financial summary. Select Day to record a daily closing.</p></div><label v-if="dateFilter === 'day'" class="closing-date-label">Business date<input v-model="date" type="date" :max="today"></label></header>
         <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadClosing">Retry</button></div>
         <div v-if="successMessage" class="channel-success" role="status">{{ successMessage }}</div>
         <div v-if="closing" class="closing-locked-banner"><strong>Day closed</strong><span>Snapshot saved {{ closedAt }}. This date is locked against another closing.</span></div>
-        <div v-else class="closing-preview-banner"><strong>{{ loading ? 'Loading summary…' : 'Preview' }}</strong><span>Values are calculated from records currently in TillSync and captured when you close the day.</span></div>
+        <div v-else class="closing-preview-banner"><strong>{{ loading ? 'Loading summary…' : dateFilter === 'day' ? 'Preview' : `${dateFilter} summary` }}</strong><span>{{ dateFilter === 'day' ? 'Values are calculated from records currently in TillSync and captured when you close the day.' : `Values include recorded activity in this ${dateFilter}. Daily snapshots are available in Day view.` }}</span></div>
         <ModuleDataCharts title="Closing totals" description="Financial activity for the selected business date" :bars="closingBars" :slices="closingSlices" :currency="currency" format="money" />
         <section class="closing-metric-grid">
             <article class="metric-card"><div class="metric-top"><span>Recorded sales</span><span class="metric-icon mint">S</span></div><div class="metric-value">{{ money(summary.sales_total) }}</div><div class="metric-foot"><span>{{ summary.sales_count }} records</span></div></article>
@@ -75,7 +77,7 @@ watch(date, loadClosing);
             <div class="panel-heading"><div><h2>{{ closing ? 'Closing note' : 'Complete daily closing' }}</h2><p>A closing records an immutable summary of this date.</p></div></div>
             <label class="closing-note-label">Note <span class="optional-label">Optional</span><textarea v-model="note" maxlength="1000" :readonly="Boolean(closing)" placeholder="Add a handover note or explain a difference"></textarea></label>
             <p class="channel-form-note">M-Pesa callbacks or entries received after closing are not included in this saved snapshot.</p>
-            <button v-if="!closing" class="submit-button closing-submit" :disabled="saving || loading" @click="closeDay">{{ saving ? 'Saving…' : 'Close this day' }}</button>
+            <button v-if="!closing && dateFilter === 'day'" class="submit-button closing-submit" :disabled="saving || loading" @click="closeDay">{{ saving ? 'Saving…' : 'Close this day' }}</button>
         </section>
     </section>
 </template>

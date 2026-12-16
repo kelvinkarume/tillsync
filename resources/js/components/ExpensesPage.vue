@@ -7,11 +7,11 @@ import ModuleDataCharts from './ModuleDataCharts.vue';
 const emit = defineEmits(['open-channels']);
 const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, required: true }, userRole: { type: String, default: 'cashier' } });
 const businessTimezone = inject('businessTimezone', 'UTC');
+const dateFilter = inject('dateFilter', ref('day'));
 const canCorrect = computed(() => ['owner', 'manager', 'accountant'].includes(props.userRole));
 const expenseData = ref({ summary: { count: 0, total: 0 }, expenses: [] });
 const categories = ref([]);
 const channels = ref([]);
-const period = ref('month');
 const page = ref(1);
 const expensePagination = ref({ current_page: 1, last_page: 1, per_page: 25, total: 0 });
 const loading = ref(false);
@@ -54,8 +54,8 @@ async function loadExpenses() {
 
     try {
         const [expenseResponse, channelResponse] = await Promise.all([
-            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/expenses`, { params: { period: period.value, page: page.value } }),
-            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels`),
+            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/expenses`, { params: { range: dateFilter.value, page: page.value } }),
+            axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels`, { params: { all: true } }),
         ]);
         const payload = expenseResponse.data.data;
         expenseData.value = payload;
@@ -100,12 +100,12 @@ async function saveExpense() {
 }
 
 onMounted(loadExpenses);
-watch(period, () => { page.value = 1; loadExpenses(); });
+watch(dateFilter, () => { page.value = 1; loadExpenses(); });
 </script>
 
 <template>
     <section class="module-page expenses-page">
-        <header class="module-header"><div><div class="eyebrow">CASH & EXPENSES</div><h1>Expenses</h1><p>Record business spending by category and payment channel.</p></div><select v-model="period" class="period-select"><option value="today">Today</option><option value="week">This week</option><option value="month">This month</option></select></header>
+        <header class="module-header"><div><div class="eyebrow">CASH & EXPENSES</div><h1>Expenses</h1><p>Showing {{ dateFilter }} activity. Record spending by category and payment channel.</p></div></header>
         <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadExpenses">Retry</button></div>
         <div v-if="successMessage" class="channel-success" role="status">{{ successMessage }}</div>
         <ModuleDataCharts title="Expenses by category" :description="`Loaded records for ${period === 'today' ? 'today' : period === 'week' ? 'this week' : 'this month'}`" :bars="expenseCategoryChart" :slices="expenseChannelChart" :currency="currency" format="money" />

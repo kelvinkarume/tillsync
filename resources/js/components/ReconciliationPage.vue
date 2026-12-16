@@ -1,11 +1,12 @@
 <script setup>
 import axios from 'axios';
-import { inject, onMounted, ref } from 'vue';
+import { inject, onMounted, ref, watch } from 'vue';
 import { computed } from 'vue';
 import ModuleDataCharts from './ModuleDataCharts.vue';
 
 const props = defineProps({ businessId: { type: [Number, String], required: true }, currency: { type: String, required: true } });
 const businessTimezone = inject('businessTimezone', 'UTC');
+const dateFilter = inject('dateFilter', ref('day'));
 const queue = ref([]);
 const queuePagination = ref({ current_page: 1, last_page: 1, per_page: 25, total: 0 });
 const page = ref(1);
@@ -37,7 +38,7 @@ async function loadQueue() {
     errorMessage.value = '';
 
     try {
-        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/reconciliation`, { params: { page: page.value } });
+        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/reconciliation`, { params: { page: page.value, range: dateFilter.value } });
         queue.value = response.data.data.transactions.data;
         queuePagination.value = response.data.data.transactions;
         page.value = response.data.data.transactions.current_page;
@@ -92,6 +93,7 @@ async function matchPayment(transaction) {
 }
 
 onMounted(loadQueue);
+watch(dateFilter, () => { page.value = 1; loadQueue(); });
 </script>
 
 <template>

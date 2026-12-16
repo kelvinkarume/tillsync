@@ -42,7 +42,8 @@ const props = defineProps({
 
 const active = ref('Overview');
 const mobileMenuOpen = ref(false);
-const range = ref('Today');
+const dateFilter = ref('day');
+provide('dateFilter', dateFilter);
 const dashboard = ref(null);
 const loading = ref(false);
 const errorMessage = ref('');
@@ -71,7 +72,7 @@ const todayLabel = computed(() => new Intl.DateTimeFormat('en-KE', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: businessTimezone.value,
 }).format(new Date()).toUpperCase());
 const year = computed(() => Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: businessTimezone.value }).format(new Date())));
-const period = computed(() => range.value === 'This week' ? 'week' : 'today');
+const rangeLabel = computed(() => ({ day: 'today', month: 'this month', year: 'this year' }[dateFilter.value]));
 const summary = computed(() => dashboard.value?.summary ?? {
     received_total: 0, transaction_count: 0, matched_count: 0,
     attention_count: 0, reconciliation_rate: 0, cash_total: 0, cash_count: 0,
@@ -88,7 +89,7 @@ const nav = [
 const channelTypeLabels = {
     mpesa_till: 'M-Pesa Till', mpesa_paybill: 'M-Pesa Paybill', bank: 'Bank transfer', cash: 'Cash',
 };
-const channelTypeChart = computed(() => ['mpesa_till', 'mpesa_paybill', 'bank', 'cash'].map(type => ({ label: channelTypeLabels[type], value: paymentChannels.value.filter(channel => channel.type === type).length })).filter(item => item.value));
+const channelTypeChart = computed(() => ['mpesa_till', 'mpesa_paybill', 'bank', 'cash'].map(type => ({ label: channelTypeLabels[type], value: paymentChannels.value.filter(channel => channel.type === type).reduce((total, channel) => total + Number(channel.financial_transactions_count || 0), 0) })).filter(item => item.value));
 const channelStateChart = computed(() => [{ label: 'Active', value: paymentChannels.value.filter(channel => channel.is_active).length }, { label: 'Disabled', value: paymentChannels.value.filter(channel => !channel.is_active).length }].filter(item => item.value));
 const callbackStatusLabel = status => ({ registered: 'Safaricom connected', awaiting_credentials: 'Admin setup required', failed: 'Setup needs attention', unconfigured: 'Not configured' }[status] || 'Setup pending');
 
@@ -173,7 +174,7 @@ async function loadDashboard() {
 
     try {
         const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/dashboard`, {
-            params: { period: period.value },
+            params: { range: dateFilter.value },
         });
         dashboard.value = response.data.data;
     } catch (error) {
@@ -244,7 +245,7 @@ async function loadPaymentChannels() {
     channelError.value = '';
 
     try {
-        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels`);
+        const response = await axios.get(`/api/businesses/${encodeURIComponent(props.businessId)}/payment-channels`, { params: { range: dateFilter.value } });
         paymentChannels.value = response.data.data;
     } catch {
         channelError.value = 'We could not load payment channels. Please try again.';
@@ -351,7 +352,10 @@ onMounted(() => {
 onMounted(loadNotificationCount);
 onMounted(loadBusinesses);
 onUnmounted(() => window.clearInterval(dashboardRefreshTimer));
-watch(period, loadDashboard);
+watch(dateFilter, () => {
+    if (active.value === 'Overview') loadDashboard();
+    if (active.value === 'Payment channels') loadPaymentChannels();
+});
 </script>
 
 <template>
@@ -404,6 +408,7 @@ watch(period, loadDashboard);
             <header class="topbar">
                 <button class="mobile-menu-toggle" type="button" :aria-expanded="mobileMenuOpen" :aria-label="mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'" @click="mobileMenuOpen = !mobileMenuOpen"><span></span><span></span><span></span></button>
                 <div class="crumb"><span class="crumb-business">{{ businessName }}</span> <span>/</span> <strong>{{ active }}</strong></div>
+                <label class="date-filter-control"><span>Period</span><select v-model="dateFilter" aria-label="Filter dashboard data by period"><option value="day">Day</option><option value="month">Month</option><option value="year">Year</option></select></label>
                 <div class="top-actions"><div class="sync-status"><i></i> Workspace data</div><span class="top-divider"></span><span class="avatar top-avatar">{{ initials(userName) }}</span></div>
             </header>
             <div class="content">
@@ -428,7 +433,7 @@ watch(period, loadDashboard);
                     <section class="welcome-row channel-welcome"><div><div class="eyebrow">BUSINESS SETTINGS</div><h1>Payment channels</h1><p>Manage the ways money reaches your business.</p></div><button class="outline-button" @click="navigate('Overview')">Back to overview</button></section>
                     <div v-if="channelError" class="dashboard-error" role="alert"><span>{{ channelError }}</span><button @click="loadPaymentChannels">Retry</button></div>
                     <div v-if="channelSuccess" class="channel-success" role="status">{{ channelSuccess }}</div>
-                            <ModuleDataCharts title="Payment channels by type" description="Configured channels for this business" :bars="channelTypeChart" :slices="channelStateChart" />
+                            <ModuleDataCharts title="Payment channel activity" description="Transactions from the selected period; all configured channels remain available to manage" :bars="channelTypeChart" :slices="channelStateChart" />
                     <section class="channel-management-grid">
                         <article class="panel channel-form-panel">
                             <div class="panel-heading"><div><h2>Add a payment channel</h2><p>Connect a Till, Paybill, bank, or cash drawer.</p></div></div>
@@ -448,7 +453,7 @@ watch(period, loadDashboard);
                                 <template v-for="channel in paymentChannels" :key="channel.id">
                                     <div class="channel-row">
                                         <span :class="['channel-type-icon', channel.type]">{{ channel.type.startsWith('mpesa_') ? 'M' : channel.type === 'cash' ? '$' : 'B' }}</span>
-                                        <div class="channel-row-info"><strong>{{ channel.name }}</strong><small>{{ channelTypeLabels[channel.type] }}<template v-if="channel.account_reference"> · {{ channel.account_reference }}</template></small><small>{{ channel.financial_transactions_count }} recorded transactions</small><small v-if="channel.type.startsWith('mpesa_')">Daraja: {{ callbackStatusLabel(channel.daraja_callback_status) }}<template v-if="channel.daraja_callback_error"> · {{ channel.daraja_callback_error }}</template></small></div>
+                                        <div class="channel-row-info"><strong>{{ channel.name }}</strong><small>{{ channelTypeLabels[channel.type] }}<template v-if="channel.account_reference"> · {{ channel.account_reference }}</template></small><small>{{ channel.financial_transactions_count }} transactions in selected period</small><small v-if="channel.type.startsWith('mpesa_')">Daraja: {{ callbackStatusLabel(channel.daraja_callback_status) }}<template v-if="channel.daraja_callback_error"> · {{ channel.daraja_callback_error }}</template></small></div>
                                         <button v-if="channel.type.startsWith('mpesa_') && ['owner', 'manager'].includes(userRole)" class="channel-callback-button" @click="showDarajaUrls(channel)">{{ selectedCallbackChannel === channel.id ? 'Hide URLs' : 'Callback URLs' }}</button>
                                         <button v-if="channel.type.startsWith('mpesa_') && ['owner', 'manager'].includes(userRole) && channel.daraja_callback_status !== 'registered'" class="channel-callback-button" :disabled="registeringCallbacks[channel.id]" @click="registerDarajaCallbacks(channel)">{{ registeringCallbacks[channel.id] ? 'Connecting…' : 'Retry setup' }}</button>
                                         <span :class="['channel-state', channel.is_active ? 'active' : 'inactive']"><i></i>{{ channel.is_active ? 'Active' : 'Disabled' }}</span>
@@ -518,28 +523,27 @@ watch(period, loadDashboard);
                 />
                 <template v-else>
                 <section class="welcome-row">
-                    <div><div class="eyebrow">{{ todayLabel }} <span class="sun">*</span></div><h1>Good morning, {{ userName.split(' ')[0] }} <span>*</span></h1><p>Here's what's happening with your business today.</p></div>
-                    <button class="outline-button" @click="range = range === 'Today' ? 'This week' : 'Today'"><span>#</span> {{ range }} <span class="chevron">v</span></button>
+                    <div><div class="eyebrow">{{ todayLabel }} <span class="sun">*</span></div><h1>Good morning, {{ userName.split(' ')[0] }} <span>*</span></h1><p>Here's what's happening with your business {{ rangeLabel }}.</p></div>
                 </section>
 
                 <div v-if="errorMessage" class="dashboard-error" role="alert"><span>{{ errorMessage }}</span><button @click="loadDashboard">Retry</button></div>
 
                 <section class="metric-grid" :aria-busy="loading">
-                    <article class="metric-card"><div class="metric-top"><span>Money received</span></div><div class="metric-value">{{ money(summary.received_total) }}</div><div class="metric-foot"><span>{{ range === 'Today' ? 'Today' : 'This week' }}</span><span>recorded payments</span></div></article>
-                    <article class="metric-card"><div class="metric-top"><span>Transactions</span></div><div class="metric-value">{{ summary.transaction_count }}</div><div class="metric-foot"><span>{{ range === 'Today' ? 'Today' : 'This week' }}</span><span>payment records</span></div></article>
+                    <article class="metric-card"><div class="metric-top"><span>Money received</span></div><div class="metric-value">{{ money(summary.received_total) }}</div><div class="metric-foot"><span>{{ rangeLabel }}</span><span>recorded payments</span></div></article>
+                    <article class="metric-card"><div class="metric-top"><span>Transactions</span></div><div class="metric-value">{{ summary.transaction_count }}</div><div class="metric-foot"><span>{{ rangeLabel }}</span><span>payment records</span></div></article>
                     <article class="metric-card"><div class="metric-top"><span>Reconciled</span></div><div class="metric-value">{{ percent(summary.reconciliation_rate) }}</div><div class="reconcile-track"><span :style="{ width: `${summary.reconciliation_rate}%` }"></span></div><div class="metric-foot"><span>{{ summary.matched_count }} of {{ summary.transaction_count }} matched</span><span class="foot-right">{{ summary.attention_count }} to review</span></div></article>
-                    <article class="metric-card"><div class="metric-top"><span>Cash collected</span></div><div class="metric-value">{{ money(summary.cash_total) }}</div><div class="metric-foot"><span>{{ summary.cash_count }} cash payments</span><span class="cash-pill">{{ range }}</span></div></article>
+                    <article class="metric-card"><div class="metric-top"><span>Cash collected</span></div><div class="metric-value">{{ money(summary.cash_total) }}</div><div class="metric-foot"><span>{{ summary.cash_count }} cash payments</span><span class="cash-pill">{{ rangeLabel }}</span></div></article>
                 </section>
 
                 <section class="middle-grid">
                     <article class="panel chart-panel">
-                        <div class="panel-heading"><div><h2>Money in</h2><p>Payment activity {{ range === 'Today' ? 'throughout the day' : 'this week' }}</p></div><span class="small-select">{{ range }}</span></div>
-                        <div class="chart-summary"><strong>{{ money(summary.received_total) }}</strong><span class="summary-vs">{{ range === 'Today' ? 'today' : 'this week' }}</span></div>
+                        <div class="panel-heading"><div><h2>Money in</h2><p>Payment activity for {{ rangeLabel }}</p></div><span class="small-select">{{ dateFilter }}</span></div>
+                        <div class="chart-summary"><strong>{{ money(summary.received_total) }}</strong><span class="summary-vs">{{ rangeLabel }}</span></div>
                         <div class="chart-wrap"><div class="chart-y"><span>High</span><span>75%</span><span>50%</span><span>25%</span><span>0</span></div><div class="chart"><div class="grid-lines"><i></i><i></i><i></i><i></i><i></i></div><svg viewBox="0 0 700 175" preserveAspectRatio="none"><defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#15977c" stop-opacity=".16"/><stop offset="1" stop-color="#15977c" stop-opacity="0"/></linearGradient></defs><path class="chart-area" :d="chartArea"/><path class="chart-stroke" :d="chartPath"/></svg><div class="chart-x"><span v-for="(point, index) in chartLabels" :key="`${point.label}-${index}`">{{ point.label }}</span></div></div></div>
                     </article>
 
                     <article class="panel channels-panel">
-                        <div class="panel-heading"><div><h2>Payment channels</h2><p>How customers paid {{ range.toLowerCase() }}</p></div></div>
+                        <div class="panel-heading"><div><h2>Payment channels</h2><p>How customers paid {{ rangeLabel }}</p></div></div>
                         <div class="donut-area"><div class="donut" :style="{ background: donutBackground }"><div class="donut-hole"><strong>{{ summary.transaction_count }}</strong><span>payments</span></div></div><div class="channel-total"><strong>{{ money(summary.received_total) }}</strong><span>total received</span></div></div>
                         <div class="channel-legend"><div v-for="channel in channels" :key="`${channel.type}-${channel.name}`"><i :style="{ background: channelColor(channel.type) }"></i><span>{{ channel.name }}</span><strong>{{ money(channel.amount) }}</strong><small>{{ percent(channel.percentage) }}</small></div><p v-if="!channels.length" class="empty-channels">No payments recorded for this period.</p></div>
                     </article>

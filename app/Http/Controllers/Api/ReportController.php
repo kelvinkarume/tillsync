@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Business;
+use App\Support\DateRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,24 +16,9 @@ class ReportController extends Controller
     {
         /** @var Business $business */
         $business = $request->attributes->get('currentBusiness');
-        $validated = $request->validate([
-            'period' => ['sometimes', 'in:daily,weekly,monthly'],
-            'date' => ['sometimes', 'date_format:Y-m-d', 'before_or_equal:today'],
-        ]);
-        $period = $validated['period'] ?? 'daily';
-        $anchor = CarbonImmutable::parse($validated['date'] ?? 'today', $business->timezone);
+        $period = $request->query('range', 'day');
         $now = CarbonImmutable::now($business->timezone);
-        $start = match ($period) {
-            'weekly' => $anchor->startOfWeek(CarbonImmutable::MONDAY)->startOfDay(),
-            'monthly' => $anchor->startOfMonth()->startOfDay(),
-            default => $anchor->startOfDay(),
-        };
-        $periodEnd = match ($period) {
-            'weekly' => $start->addDays(6)->endOfDay(),
-            'monthly' => $start->endOfMonth(),
-            default => $start->endOfDay(),
-        };
-        $end = $periodEnd->greaterThan($now) ? $now : $periodEnd;
+        [$start, $end] = DateRange::forBusiness($request, $business);
         $transactions = $business->financialTransactions()->whereDoesntHave('correction')->whereBetween('occurred_at', [$start, $end]);
         $sales = $business->sales()->whereDoesntHave('correction')->whereBetween('sold_at', [$start, $end]);
         $expenses = $business->expenses()->whereDoesntHave('correction')->whereBetween('incurred_at', [$start, $end]);
@@ -54,30 +40,43 @@ class ReportController extends Controller
             ->groupBy('channels.name')->orderByDesc('amount')->get()
             ->map(fn ($channel) => ['name' => $channel->name, 'count' => (int) $channel->transaction_count, 'amount' => (int) $channel->amount]);
 
-        $bucketExpression = $period === 'daily'
-            ? (DB::connection()->getDriverName() === 'sqlite'
-                ? "CAST(strftime('%H', occurred_at) AS INTEGER)"
-                : 'HOUR(occurred_at)')
-            : 'DATE(occurred_at)';
+        $driver = DB::connection()->getDriverName();
+        $monthBucket = fn (string $column): string => match ($driver) {
+            'sqlite' => "strftime('%Y-%m', {$column})",
+            'pgsql' => "TO_CHAR({$column}, 'YYYY-MM')",
+            default => "DATE_FORMAT({$column}, '%Y-%m')",
+        };
+        $hourBucket = match ($driver) {
+            'sqlite' => "CAST(strftime('%H', occurred_at) AS INTEGER)",
+            'pgsql' => 'EXTRACT(HOUR FROM occurred_at)',
+            default => 'HOUR(occurred_at)',
+        };
+        $bucketExpression = $period === 'day'
+            ? $hourBucket
+            : ($period === 'year'
+                ? $monthBucket('occurred_at')
+                : 'DATE(occurred_at)');
         $paymentBuckets = (clone $transactions)->where('status', '<>', 'duplicate')
             ->selectRaw("{$bucketExpression} as bucket")->selectRaw('SUM(amount) as amount')->groupBy('bucket')->pluck('amount', 'bucket');
-        $salesBuckets = (clone $sales)->selectRaw('DATE(sold_at) as bucket')->selectRaw('SUM(amount) as amount')->groupBy('bucket')->pluck('amount', 'bucket');
-        $expenseBuckets = (clone $expenses)->selectRaw('DATE(incurred_at) as bucket')->selectRaw('SUM(amount) as amount')->groupBy('bucket')->pluck('amount', 'bucket');
+        $salesBucketExpression = $period === 'year' ? $monthBucket('sold_at') : 'DATE(sold_at)';
+        $expenseBucketExpression = $period === 'year' ? $monthBucket('incurred_at') : 'DATE(incurred_at)';
+        $salesBuckets = (clone $sales)->selectRaw("{$salesBucketExpression} as bucket")->selectRaw('SUM(amount) as amount')->groupBy('bucket')->pluck('amount', 'bucket');
+        $expenseBuckets = (clone $expenses)->selectRaw("{$expenseBucketExpression} as bucket")->selectRaw('SUM(amount) as amount')->groupBy('bucket')->pluck('amount', 'bucket');
 
         $bucketCount = match ($period) {
-            'weekly' => 7,
-            'monthly' => $start->daysInMonth,
+            'year' => $now->month,
+            'month' => $now->day,
             default => 24,
         };
         $trend = collect(range(0, $bucketCount - 1))->map(function ($index) use ($period, $start, $end, $paymentBuckets, $salesBuckets, $expenseBuckets, $business) {
-            $pointDate = $period === 'daily' ? null : $start->addDays($index);
+            $pointDate = $period === 'day' ? null : ($period === 'year' ? $start->addMonths($index) : $start->addDays($index));
             if ($pointDate && $pointDate->greaterThan($end)) {
                 return null;
             }
-            $key = $period === 'daily' ? $index : $pointDate->toDateString();
-            $label = $period === 'daily'
+            $key = $period === 'day' ? $index : ($period === 'year' ? $pointDate->format('Y-m') : $pointDate->toDateString());
+            $label = $period === 'day'
                 ? CarbonImmutable::createFromTime($index, 0, 0, $business->timezone)->format('g A')
-                : ($period === 'weekly' ? $pointDate->format('D j') : $pointDate->format('j'));
+                : ($period === 'year' ? $pointDate->format('M') : $pointDate->format('j'));
 
             return [
                 'label' => $label,
@@ -90,7 +89,7 @@ class ReportController extends Controller
 
         return response()->json(['data' => [
             'period' => $period,
-            'date' => $anchor->toDateString(),
+            'date' => $now->toDateString(),
             'range' => ['from' => $start->toDateString(), 'to' => $end->toDateString()],
             'currency' => $business->currency,
             'summary' => [

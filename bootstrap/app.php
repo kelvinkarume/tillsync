@@ -9,6 +9,7 @@ use App\Http\Middleware\EnsureBusinessOwner;
 use App\Http\Middleware\EnsureBusinessRole;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\ValidateDateRange;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'business.approved' => EnsureBusinessApproved::class,
             'business.role' => EnsureBusinessRole::class,
             'platform.admin' => EnsurePlatformAdmin::class,
+            'date.range' => ValidateDateRange::class,
         ]);
         $middleware->statefulApi();
     })

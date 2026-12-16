@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Services\ReconciliationService;
+use App\Support\DateRange;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,8 +17,10 @@ class SaleController extends Controller
     public function index(Request $request): JsonResponse
     {
         $business = $request->attributes->get('currentBusiness');
+        [$start, $end] = DateRange::forBusiness($request, $business);
 
         return response()->json($business->sales()->with(['financialTransactions:id,sale_id,status', 'financialTransactions.correction', 'correction'])
+            ->whereBetween('sold_at', [$start, $end])
             ->latest('sold_at')->paginate(25));
     }
 
